@@ -32,10 +32,24 @@ const navEl = $('#rooms-nav');
 const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
 const EYE = 1.72;
 
+function bootError(msg) {
+  const k = document.querySelector('.loader-kicker');
+  if (!k) return;
+  k.textContent = msg;
+  k.style.maxWidth = 'min(560px, 86vw)';
+  k.style.lineHeight = '1.9';
+}
+
 /* ------------------------------------------------------------------ */
 /*  Renderer / scene                                                   */
 /* ------------------------------------------------------------------ */
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+} catch (err) {
+  bootError("WebGL n'est pas disponible dans ce navigateur : activez l'accélération matérielle puis rechargez la page (Ctrl + Maj + R).");
+  throw err;
+}
 let DPR = Math.min(window.devicePixelRatio || 1, 1.6);
 if (IS_TOUCH) DPR = Math.min(DPR, 1.25);
 renderer.setPixelRatio(DPR);
@@ -105,30 +119,34 @@ const IMG = {
   arc_wci: '/img/arc_wci.png', arc_wano: '/img/arc_wano.png', arc_egghead: '/img/arc_egghead.png',
 };
 
-let progressTarget = 0, progressShown = 0, progressRaf = 0;
+let progressTarget = 0, progressShown = 0, progressTimer = 0;
 function renderProgress() {
   loaderFill.style.width = `${progressShown.toFixed(2)}%`;
   loaderPct.textContent = String(Math.round(progressShown));
 }
 function tickProgress() {
-  progressRaf = 0;
+  progressTimer = 0;
   const diff = progressTarget - progressShown;
   if (diff <= 0.4) {
     progressShown = progressTarget;
     renderProgress();
     return;
   }
-  progressShown += Math.max(diff * 0.18, 0.25);
+  progressShown += Math.max(diff * 0.14, 0.35);
   renderProgress();
-  progressRaf = requestAnimationFrame(tickProgress);
+  progressTimer = setTimeout(tickProgress, 18);
 }
 function setProgress(p) {
   if (p > progressTarget) progressTarget = p;
-  if (!progressRaf) progressRaf = requestAnimationFrame(tickProgress);
+  if (!progressTimer) tickProgress();
 }
-function progressDone() {
+function progressDone(limit = 2000) {
   return new Promise((resolve) => {
-    const check = () => (progressShown >= 100 ? resolve() : requestAnimationFrame(check));
+    const t0 = performance.now();
+    const check = () => {
+      if (progressShown >= 100 || performance.now() - t0 > limit) resolve();
+      else setTimeout(check, 30);
+    };
     check();
   });
 }
@@ -154,8 +172,8 @@ function fallbackImage(label) {
   return im;
 }
 
-const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const uiYield = () => sleep(45);
 
 /* ------------------------------------------------------------------ */
 /*  Tour views & state                                                 */
@@ -826,6 +844,10 @@ function frame() {
 /* ------------------------------------------------------------------ */
 async function boot() {
   setProgress(5);
+  const watchdog = setTimeout(() => {
+    if (progressTarget >= 100 || document.body.classList.contains('is-ready')) return;
+    bootError('Le chargement se prolonge… rechargez la page (Ctrl + Maj + R) si rien ne se passe.');
+  }, 20000);
 
   // landing hero video (non-blocking)
   heroVideo.addEventListener('canplay', () => heroVideo.classList.add('is-on'), { once: true });
@@ -855,11 +877,11 @@ async function boot() {
   try { await document.fonts.ready; } catch (e) { /* */ }
 
   setProgress(74);
-  await nextFrame();
+  await uiYield();
 
   museum = await buildMuseum(scene, renderer, images);
   setProgress(94);
-  await nextFrame();
+  await uiYield();
 
   buildNav();
   updateChrome(0);
@@ -869,14 +891,14 @@ async function boot() {
   await sleep(260);
 
   setProgress(100);
-  await Promise.race([progressDone(), sleep(1600)]);
+  await progressDone();
   await sleep(180);
+  clearTimeout(watchdog);
   document.body.classList.add('is-ready');
   requestAnimationFrame(frame);
 }
 
 boot().catch((err) => {
   console.error(err);
-  const k = document.querySelector('.loader-kicker');
-  if (k) k.textContent = 'Une erreur est survenue : ' + err.message;
+  bootError('Une erreur est survenue : ' + (err && err.message ? err.message : err));
 });

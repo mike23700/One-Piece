@@ -109,6 +109,34 @@
     </div>
   </div>
 
+  <script>
+    (function () {
+      function fail(msg) {
+        var k = document.querySelector('.loader-kicker');
+        if (!k || document.body.classList.contains('is-ready')) return;
+        k.textContent = msg;
+        k.style.maxWidth = 'min(560px, 86vw)';
+        k.style.lineHeight = '1.9';
+      }
+      window.addEventListener('error', function (e) {
+        if (document.body.classList.contains('is-ready')) return;
+        var t = e && e.target;
+        if (t && t !== window && t.tagName && t.tagName !== 'SCRIPT') return;
+        if (t && t.tagName === 'SCRIPT') {
+          fail('Le script du musée n’a pas pu être chargé — rechargez la page (Ctrl + Maj + R).');
+          return;
+        }
+        var m = (e && e.message) ? e.message : 'erreur inconnue';
+        fail('Le chargement a échoué : ' + m + ' — rechargez la page (Ctrl + Maj + R).');
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        if (document.body.classList.contains('is-ready')) return;
+        var r = e && e.reason;
+        var m = (r && r.message) ? r.message : String(r || 'erreur inconnue');
+        fail('Le chargement a échoué : ' + m + ' — rechargez la page (Ctrl + Maj + R).');
+      });
+    })();
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
