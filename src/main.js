@@ -547,6 +547,15 @@ document.addEventListener('pointerlockerror', () => {
   }
 });
 
+function toggleWalk() {
+  if (state.mode === 'walk') {
+    if (controls.isLocked) controls.unlock();
+    else returnToTour();
+  } else {
+    enterWalk();
+  }
+}
+
 function returnToTour() {
   state.mode = 'tour';
   state.flying = false;
@@ -765,6 +774,11 @@ window.addEventListener('keydown', (e) => {
     const wasWalking = state.mode === 'walk' && resumeWalkOnClose;
     closeModal(false, false);
     if (wasWalking) showToast('Cliquez sur la scène pour reprendre l’exploration.');
+    return;
+  }
+  if (e.code === 'KeyE' && !e.repeat && !state.modalOpen && state.started) {
+    e.preventDefault();
+    toggleWalk();
     return;
   }
   if (state.mode === 'walk') {
