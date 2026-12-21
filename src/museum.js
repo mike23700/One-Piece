@@ -239,7 +239,6 @@ export async function buildMuseum(scene, renderer, images) {
       dress(pieceW, 0.045, 0.09, cx, 1.1, MAT.gold);
       dress(pieceW, 0.17, 0.09, cx, H - 0.085, wainscotMats[i]);
     }
-    dress(DOOR_W, 0.045, 0.09, 0, 1.1, MAT.gold);
   }
 
   for (let i = 0; i < LAYOUT.HALLS; i++) {
