@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>One Piece — Le Musée des Grands Lignes</title>
+  <meta name="description" content="Une visite virtuelle 3D et immersive de One Piece : Eiichiro Oda, les Chapeaux de Paille, la Grand Line, les édits et le chef-d'œuvre. Un Louvre imaginaire consacré à l'œuvre d'Eiichiro Oda." />
+  <meta name="theme-color" content="#0a0806" />
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" as="image" href="/img/logo_gold.png" />
+  <link rel="stylesheet" href="/fonts/fonts.css" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="scene" aria-label="Visite 3D du musée One Piece"></canvas>
+
+  <!-- Loading -->
+  <div id="loader" aria-hidden="true">
+    <div class="loader-inner">
+      <img src="/img/logo_gold.png" class="loader-logo" alt="" />
+      <p class="loader-kicker">Le musée ouvre ses portes</p>
+      <div class="loader-bar"><span id="loader-fill"></span></div>
+      <p class="loader-pct"><span id="loader-pct">0</span>%</p>
+    </div>
+  </div>
+
+  <!-- Landing -->
+  <section id="landing" aria-label="Accueil">
+    <video id="hero-video" class="hero-video" src="/videos/hero.mp4" muted loop playsinline preload="auto"></video>
+    <div class="landing-shade"></div>
+    <div class="landing-frame" aria-hidden="true"></div>
+    <p class="landing-side landing-side-l" aria-hidden="true">Le Louvre de l’aventure</p>
+    <p class="landing-side landing-side-r" aria-hidden="true">Six salles · Un seul trésor</p>
+    <div class="landing-inner">
+      <p class="kicker">Visite virtuelle · Six salles · Un seul trésor</p>
+      <img class="landing-logo" src="/img/logo_gold.png" alt="One Piece" />
+      <h1>Le Musée des <em>Grands Lignes</em></h1>
+      <p class="lede">Poussez les portes d’un Louvre imaginaire dédié à One Piece : l’homme derrière l’œuvre, son équipage, sa géographie, ses légendes — et le chef-d’œuvre qui attend au bout de la nuit.</p>
+      <button id="enter-btn" class="btn-gold" type="button"><span>Entrer dans le musée</span></button>
+      <p class="landing-note">Visite guidée · Exploration libre au clavier · Environ 5 minutes</p>
+    </div>
+    <p class="landing-credit">Site de fan non officiel · One Piece © Eiichiro Oda / Shueisha / Toei Animation · Montages issus d’une collection personnelle</p>
+  </section>
+
+  <!-- HUD -->
+  <header id="hud-top" class="hud">
+    <div class="brand">
+      <span class="brand-mark">OP</span>
+      <span class="brand-text"><strong>LE MUSÉE</strong><small>DES GRANDS LIGNES</small></span>
+    </div>
+    <div class="hud-actions">
+      <button id="sound-btn" class="pill" type="button" aria-pressed="false" title="Ambiance sonore">
+        <span class="pill-dot"></span><span id="sound-label">Son</span>
+      </button>
+      <button id="explore-btn" class="pill pill-strong" type="button" title="Explorer le musée au clavier et à la souris">
+        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.5 8.5l-2.2 4.8-4.8 2.2 2.2-4.8z" fill="currentColor"/></svg>
+        <span id="explore-label">Explorer librement</span>
+      </button>
+    </div>
+  </header>
+
+  <nav id="rooms-nav" class="hud" aria-label="Salles du musée"></nav>
+
+  <aside id="caption" class="hud" aria-live="polite">
+    <p class="cap-num cap-reveal"><span id="cap-num">Salle I</span><span class="cap-of"> / VI</span></p>
+    <h2 id="cap-title" class="cap-reveal"></h2>
+    <p id="cap-sub" class="cap-sub cap-reveal"></p>
+    <p id="cap-text" class="cap-text cap-reveal"></p>
+    <p id="cap-hint" class="cap-hint cap-reveal"></p>
+  </aside>
+
+  <div id="pager" class="hud">
+    <button id="prev-btn" class="round" type="button" aria-label="Salle précédente">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <span id="pager-label">01 / 06</span>
+    <button id="next-btn" class="round" type="button" aria-label="Salle suivante">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+
+  <div id="tooltip" role="tooltip"></div>
+
+  <div id="crosshair" aria-hidden="true"><span></span></div>
+
+  <div id="walk-hint" class="hud" aria-hidden="true">
+    <kbd>ZQSD</kbd><span>/</span><kbd>WASD</kbd><span>marcher</span><i></i>
+    <kbd>Souris</kbd><span>regarder</span><i></i>
+    <kbd>Maj</kbd><span>courir</span><i></i>
+    <kbd>Échap</kbd><span>visite guidée</span>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <!-- Modal -->
+  <div id="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card" id="modal-card">
+      <button id="modal-close" class="round" type="button" aria-label="Fermer">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div class="modal-img"><img id="modal-img" alt="" /></div>
+      <div class="modal-body">
+        <p id="modal-kicker" class="m-kicker"></p>
+        <h2 id="modal-title"></h2>
+        <p id="modal-sub" class="m-sub"></p>
+        <p id="modal-text" class="m-text"></p>
+        <p id="modal-foot" class="m-foot"></p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
