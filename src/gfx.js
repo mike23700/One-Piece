@@ -774,6 +774,175 @@ export function makeLabelTexture(title, sub) {
   return canvasTexture(c);
 }
 
+/** Reliure de livre (dos de volume) — texte lu de bas en haut, à la française. */
+export function makeBookSpineTexture({ num, color = '#8f1d24', color2 = '#4d0c11', accent = '#e8c987' }) {
+  const W = 300, H = 1500;
+  const c = makeCanvas(W, H);
+  const ctx = c.getContext('2d');
+  // toile teintée avec relief de dos arrondi
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, color2);
+  g.addColorStop(0.16, color);
+  g.addColorStop(0.52, color);
+  g.addColorStop(0.88, color);
+  g.addColorStop(1, color2);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // trame de reliure
+  ctx.globalAlpha = 0.05;
+  ctx.fillStyle = '#000';
+  for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1);
+  for (let x = 6; x < W; x += 6) ctx.fillRect(x, 0, 1, H);
+  ctx.globalAlpha = 1;
+  // reflet vertical
+  const hl = ctx.createLinearGradient(18, 0, W * 0.42, 0);
+  hl.addColorStop(0, 'rgba(255,255,255,0.24)');
+  hl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hl;
+  ctx.fillRect(18, 0, W * 0.4, H);
+  // filets dorés tête et queue
+  ctx.fillStyle = accent;
+  const band = (y, h) => ctx.fillRect(W * 0.1, y, W * 0.8, h);
+  band(118, 16); band(146, 5);
+  band(H - 134, 16); band(H - 162, 5);
+
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textBaseline = 'middle';
+
+  const fit = (text, maxLen, weight, size, tracking, xCenter, yAcross, fill) => {
+    let s = size; let tr = tracking;
+    const chars = Array.from(text);
+    const measure = () => {
+      ctx.font = `${weight} ${s}px ${DISPLAY}`;
+      return chars.reduce((a, ch) => a + ctx.measureText(ch).width, 0) + tr * Math.max(0, chars.length - 1);
+    };
+    while (measure() > maxLen && s > 18) { s -= 2; tr = Math.max(2, tr - 0.4); }
+    ctx.fillStyle = fill;
+    trackedText(ctx, text, xCenter, yAcross, tr, 'center');
+  };
+
+  // médaillon du numéro de tome
+  const mx = -452, mr = 126;
+  const rg = ctx.createRadialGradient(mx - 36, -44, 12, mx, 0, mr);
+  rg.addColorStop(0, '#f7e6b8');
+  rg.addColorStop(0.55, accent);
+  rg.addColorStop(1, '#8b662b');
+  ctx.beginPath();
+  ctx.arc(mx, 0, mr, 0, Math.PI * 2);
+  ctx.fillStyle = rg;
+  ctx.fill();
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = 'rgba(30,18,6,0.5)';
+  ctx.stroke();
+  ctx.fillStyle = color2;
+  ctx.font = `900 168px ${DISPLAY}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(String(num).padStart(2, '0'), mx, 8);
+  ctx.textAlign = 'left';
+
+  // titre, auteur, collection
+  fit('ONE PIECE', 590, 900, 128, 10, 0, 0, accent);
+  fit('EIICHIRO ODA', 268, 600, 46, 6, 462, -40, accent);
+  fit('ÉDITION COULEUR', 268, 600, 30, 4, 462, 46, 'rgba(255,255,255,0.84)');
+
+  // losanges séparateurs
+  ctx.fillStyle = accent;
+  for (const dx of [-306, 312]) {
+    ctx.save();
+    ctx.translate(dx, 0);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-13, -13, 26, 26);
+    ctx.restore();
+  }
+  ctx.restore();
+  return canvasTexture(c);
+}
+
+/** Plat (couverture) d'un volume de la bibliothèque. */
+export function makeBookCoverTexture({ num, color = '#8f1d24', color2 = '#4d0c11', accent = '#e8c987' }) {
+  const W = 340, H = 1500;
+  const c = makeCanvas(W, H);
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, color);
+  g.addColorStop(0.6, color);
+  g.addColorStop(1, color2);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // trame de toile
+  ctx.globalAlpha = 0.05;
+  ctx.fillStyle = '#000';
+  for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1);
+  for (let x = 6; x < W; x += 6) ctx.fillRect(x, 0, 1, H);
+  ctx.globalAlpha = 1;
+  // éclat
+  const hl = ctx.createLinearGradient(30, 0, W * 0.62, H * 0.5);
+  hl.addColorStop(0, 'rgba(255,255,255,0.16)');
+  hl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hl;
+  ctx.fillRect(0, 0, W, H);
+  // cadre doré
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(24, 24, W - 48, H - 48);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(38, 38, W - 76, H - 76);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  // auteur
+  ctx.fillStyle = accent;
+  ctx.font = `600 26px ${DISPLAY}`;
+  trackedText(ctx, 'EIICHIRO ODA', W / 2, 150, 5, 'center');
+  // emblème : chapeau de paille
+  const cx = W / 2, cy = 392;
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 34, 96, 26, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - 4, 52, 56, 0, Math.PI, 0);
+  ctx.lineTo(cx + 52, cy + 26);
+  ctx.lineTo(cx - 52, cy + 26);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = color2;
+  ctx.fillRect(cx - 53, cy + 2, 106, 16);
+  // titre
+  ctx.fillStyle = accent;
+  ctx.font = `900 44px ${DISPLAY}`;
+  trackedText(ctx, 'ONE PIECE', cx, 616, 4, 'center');
+  // médaillon du tome
+  const my = 840, mr = 104;
+  ctx.beginPath();
+  ctx.arc(cx, my, mr, 0, Math.PI * 2);
+  const rg = ctx.createRadialGradient(cx - 30, my - 32, 10, cx, my, mr + 2);
+  rg.addColorStop(0, '#f7e6b8');
+  rg.addColorStop(0.55, accent);
+  rg.addColorStop(1, '#8b662b');
+  ctx.fillStyle = rg;
+  ctx.fill();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = 'rgba(30,18,6,0.5)';
+  ctx.stroke();
+  ctx.fillStyle = color2;
+  ctx.font = `600 22px ${DISPLAY}`;
+  trackedText(ctx, 'TOME', cx, my - 58, 4, 'center');
+  ctx.font = `900 118px ${DISPLAY}`;
+  ctx.fillText(String(num), cx, my + 20);
+  // collection
+  ctx.fillStyle = accent;
+  ctx.font = `600 24px ${DISPLAY}`;
+  trackedText(ctx, 'ÉDITION COULEUR', cx, 1090, 4, 'center');
+  ctx.fillRect(70, 1270, W - 140, 5);
+  ctx.fillRect(90, 1290, W - 180, 2);
+  ctx.font = `600 22px ${DISPLAY}`;
+  trackedText(ctx, 'ONE PIECE', cx, 1366, 6, 'center');
+  return canvasTexture(c);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Utility sprites                                                    */
 /* ------------------------------------------------------------------ */

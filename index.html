@@ -67,6 +67,10 @@
     <p id="cap-sub" class="cap-sub cap-reveal"></p>
     <p id="cap-text" class="cap-text cap-reveal"></p>
     <p id="cap-hint" class="cap-hint cap-reveal"></p>
+    <button id="seat-btn" class="cap-seat cap-reveal" type="button" hidden>
+      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 4.5v15l14-7.5z" fill="currentColor"/></svg>
+      <span>S'asseoir — lancer la séance</span>
+    </button>
   </aside>
 
   <div id="pager" class="hud">
@@ -91,6 +95,68 @@
   </div>
 
   <div id="toast" role="status"></div>
+
+  <!-- Cinéma des Édits -->
+  <div id="cinema" aria-hidden="true">
+    <div id="cine-backdrop"></div>
+    <video id="cine-video" playsinline preload="metadata"></video>
+    <div class="cine-bar cine-bar-top"></div>
+    <div class="cine-bar cine-bar-bottom">
+      <div class="cine-progress"><span id="cine-progress-fill"></span></div>
+    </div>
+    <div id="cine-info" class="cine-info">
+      <p class="cine-kicker"><span>Le Cinéma des Édits</span><span id="cine-count">01 / 63</span></p>
+      <h2 id="cine-title"></h2>
+      <p id="cine-sub"></p>
+    </div>
+    <div class="cine-controls">
+      <button id="cine-mute" class="cine-btn" type="button" aria-label="Couper le son" aria-pressed="true" title="Son">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" fill="currentColor"/><path d="M15 9.2a4 4 0 010 5.6M17.4 6.8a7.4 7.4 0 010 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span id="cine-mute-label">Son</span>
+      </button>
+      <button id="cine-prev" class="cine-btn" type="button" aria-label="Montage précédent" title="Montage précédent (←)">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="cine-next" class="cine-btn" type="button" aria-label="Montage suivant" title="Montage suivant (→)">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="cine-stand" class="cine-btn cine-stand" type="button" title="Se lever (Échap)"><span>Se lever</span><kbd>Échap</kbd></button>
+    </div>
+    <div id="cine-fade"></div>
+  </div>
+
+  <!-- Bibliothèque : lecteur de tomes -->
+  <div id="reader" aria-hidden="true" role="dialog" aria-modal="true" aria-label="La Bibliothèque — lecture">
+    <header class="reader-top">
+      <div class="reader-id">
+        <p class="reader-kicker">La Bibliothèque · One Piece en couleur</p>
+        <h2 id="reader-title">Tome 1 — Romance Dawn</h2>
+      </div>
+      <nav id="reader-tomes" class="reader-tomes" aria-label="Tomes"></nav>
+      <div class="reader-meta">
+        <span id="reader-count">Page 1 / 205</span>
+        <button id="reader-close" class="round" type="button" aria-label="Fermer le livre" title="Fermer (Échap)">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+    <div id="reader-stage" class="reader-stage">
+      <button id="reader-prev" class="reader-arrow reader-arrow-l" type="button" aria-label="Page précédente" title="Page précédente (←)">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="reader-page" id="reader-page">
+        <div class="reader-spinner" id="reader-spinner" aria-hidden="true"></div>
+        <img id="reader-img" alt="" draggable="false" />
+      </div>
+      <button id="reader-next" class="reader-arrow reader-arrow-r" type="button" aria-label="Page suivante" title="Page suivante (→)">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <footer class="reader-foot">
+      <p class="reader-hint"><kbd>←</kbd><kbd>→</kbd> tourner les pages <i></i> <kbd>Échap</kbd> refermer le livre</p>
+      <p class="reader-credit">One Piece — Édition couleur · © Eiichiro Oda / Shueisha · Collection personnelle</p>
+    </footer>
+  </div>
 
   <!-- Modal -->
   <div id="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-title">

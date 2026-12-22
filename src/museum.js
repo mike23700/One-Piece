@@ -3,7 +3,7 @@ import {
   MAT, WALL_PALETTE, makeCanvas, canvasTexture, setAnisotropy,
   makeWallTexture, makePlasterTexture, makeFloorTexture, makeCarpetTexture,
   makeArtTexture, makeMapTexture, makeFloorCompassTexture,
-  makeWallTextTexture, makePlaqueTexture, makeTimelineTexture, makeLabelTexture,
+  makeWallTextTexture, makePlaqueTexture, makeTimelineTexture, makeLabelTexture, makeBookSpineTexture, makeBookCoverTexture,
   makeGlowTexture, makeDustTexture, makeWashTexture, makeSoftShadowTexture,
   makeSwirlTexture, makeLogoTexture, makeFramedArtwork, makePlaque, makeTextPlane,
   makeRopeBarrier, trackedText,
@@ -11,6 +11,7 @@ import {
 import {
   CREW, SHIPS, ODA, TIMELINE, ARCS, FRUITS, VIDEOS, WALL_TEXT,
 } from './data.js';
+import { BOOKS } from './booksList.js';
 
 export const LAYOUT = {
   W: 18, H: 7.2, D: 26, T: 0.8, PITCH: 26.8, HALLS: 6,
@@ -144,6 +145,7 @@ export async function buildMuseum(scene, renderer, images) {
   const colliders = [];
   const animated = {};
   const videos = [];
+  let cinema = null;
 
   const addCollider = (minX, maxX, minZ, maxZ) => colliders.push({ minX, maxX, minZ, maxZ });
 
@@ -755,13 +757,26 @@ export async function buildMuseum(scene, renderer, images) {
     // corner spot fixtures above the wall
     for (const sx of [-7.6, -4.2, 4.2, 7.6]) addSpotFixture(scene, sx, 7.05, backZ + 1.0);
 
-    // benches
-    for (const bx of [-3.3, 3.3]) {
+    // deux banquettes : s'asseoir lance la séance de cinéma
+    const seats = [];
+    for (const [k, bx] of [-3.3, 3.3].entries()) {
       const b = makeBench(3.4);
       b.position.set(bx, 0, zc + 2.7);
       scene.add(b);
       addCollider(bx - 1.8, bx + 1.8, zc + 2.7 - 0.45, zc + 2.7 + 0.45);
+      const seatItem = {
+        title: 'Le Cinéma des Édits',
+        sub: k === 0 ? 'Banquette de gauche' : 'Banquette de droite',
+        text: "Prenez place : la salle s'éteint et toute la collection de montages défile sur grand écran, comme dans une vraie salle de cinéma.",
+        seatIndex: k,
+      };
+      b.traverse((o) => { if (o.isMesh) addExhibit(o, seatItem, 'seat', 4); });
+      seats.push({
+        pos: new THREE.Vector3(bx, 1.2, zc + 2.52),
+        look: new THREE.Vector3(0, 3.3, backZ + 0.05),
+      });
     }
+    cinema = { seats };
 
     // side texts
     for (const [side, spec] of [['left', WALL_TEXT.hall4.left], ['right', WALL_TEXT.hall4.right]]) {
@@ -952,6 +967,103 @@ export async function buildMuseum(scene, renderer, images) {
     med.renderOrder = 2;
     scene.add(med);
 
+    // ---- la bibliothèque : cinq tomes de l'édition couleur, sur le mur droit ----
+    {
+      const shelfW = 3.6, shelfD = 0.44, shelfT = 0.075;
+      const shelfZ = zc - 10.6;
+      const shelfY = 1.52;
+      const wallFace = HALF - 0.02;
+      const boardX = wallFace - shelfD / 2;
+
+      // étagère murale en bois, liseré et équerres dorés
+      const board = new THREE.Mesh(new THREE.BoxGeometry(shelfD, shelfT, shelfW), MAT.wood);
+      board.position.set(boardX, shelfY, shelfZ);
+      board.castShadow = true;
+      board.receiveShadow = true;
+      scene.add(board);
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.055, shelfW), MAT.gold);
+      lip.position.set(boardX - shelfD / 2 + 0.006, shelfY - 0.006, shelfZ);
+      scene.add(lip);
+      for (const dz of [-1.3, 1.3]) {
+        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.1), MAT.bronze);
+        brk.position.set(boardX - shelfD / 2 + 0.05, shelfY - shelfT / 2 - 0.18, shelfZ + dz);
+        scene.add(brk);
+      }
+
+      // lumière chaude dédiée à la bibliothèque
+      const bLight = new THREE.PointLight(0xffbf7a, 7.5, 9.5, 2);
+      bLight.position.set(wallFace - 1.9, 4.0, shelfZ);
+      scene.add(bLight);
+      makeSconce(scene, glowTex, HALF - 0.07, shelfZ + 2.1, 1);
+      makeSconce(scene, glowTex, HALF - 0.07, shelfZ - 2.1, 1);
+
+      // texte mural au-dessus de l'étagère
+      const libText = wallTextPlane(WALL_TEXT.hall5.library, 3.6, 2.3, WALL_PALETTE.goldOnDark);
+      libText.position.set(HALF - 0.05, 4.62, shelfZ);
+      libText.rotation.y = wallRot('right');
+      scene.add(libText);
+
+      // cartel sous l'étagère
+      const libPlq = makePlaque(makePlaqueTexture({ title: 'La Bibliothèque', sub: 'One Piece · édition couleur · tomes 1 à 5', align: 'center' }), 1.9, 0.52);
+      libPlq.position.set(HALF - 0.06, 1.08, shelfZ);
+      libPlq.rotation.y = wallRot('right');
+      scene.add(libPlq);
+
+      // les cinq volumes
+      const topY = shelfY + shelfT / 2;
+      const gapB = 0.05;
+      const dims = BOOKS.map((b, k) => ({
+        th: 0.27 + ((k * 7) % 3) * 0.024,
+        h: 1.5 - ((k * 5) % 3) * 0.045,
+        d: 0.33 + ((k + 1) % 2) * 0.025,
+      }));
+      const totalW = dims.reduce((s, d) => s + d.th, 0) + gapB * (BOOKS.length - 1);
+      let cursor = shelfZ - totalW / 2;
+      const pagesMat = new THREE.MeshStandardMaterial({ color: 0xe9dfc6, roughness: 0.88 });
+      const slabMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
+
+      BOOKS.forEach((b, k) => {
+        const dm = dims[k];
+        cursor += dm.th / 2;
+        const g = new THREE.Group();
+        g.position.set(boardX - 0.025, topY, cursor);
+        const coverMat = new THREE.MeshStandardMaterial({
+          map: makeBookCoverTexture({ num: b.id, color: b.color, color2: b.color2 }),
+          roughness: 0.6, metalness: 0.06, envMapIntensity: 0.8,
+        });
+        const spineMat = new THREE.MeshStandardMaterial({
+          map: makeBookSpineTexture({ num: b.id, color: b.color, color2: b.color2 }),
+          roughness: 0.56, metalness: 0.06, envMapIntensity: 0.8,
+        });
+        // BoxGeometry : +X arrière, -X reliure, +Y tête, -Y pied, ±Z plats
+        const book = new THREE.Mesh(
+          new THREE.BoxGeometry(dm.d, dm.h, dm.th),
+          [pagesMat, spineMat, pagesMat, coverMat, coverMat, coverMat]
+        );
+        book.position.y = dm.h / 2;
+        book.castShadow = true;
+        g.add(book);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(dm.d + 0.012, 0.018, dm.th + 0.012), MAT.gold);
+        head.position.y = dm.h + 0.009;
+        g.add(head);
+        scene.add(g);
+
+        const exItem = {
+          title: `Tome ${b.id} — ${b.name}`,
+          sub: `${b.sub} · ${b.pages} pages`,
+          text: "Un volume de l'édition couleur de One Piece, relié pour la bibliothèque du musée. Ouvrez-le pour tourner les pages.",
+          bookIndex: k,
+        };
+        // zone de clic généreuse devant la reliure
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(0.5, dm.h + 0.28, dm.th + 0.03), slabMat);
+        slab.position.set(g.position.x - 0.03, topY + dm.h / 2, cursor);
+        scene.add(slab);
+        addExhibit(slab, exItem, 'book', 5);
+
+        cursor += dm.th / 2 + gapB;
+      });
+    }
+
     // gold rosette on ceiling around the spot
     const rosette = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 10, 48), MAT.gold);
     rosette.rotation.x = Math.PI / 2;
@@ -1071,5 +1183,5 @@ export async function buildMuseum(scene, renderer, images) {
     dustGeo.attributes.position.needsUpdate = true;
   };
 
-  return { interactives, videos, colliders, tick, heroSpot, tSpot };
+  return { interactives, videos, cinema, colliders, tick, heroSpot, tSpot };
 }

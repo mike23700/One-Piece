@@ -43,8 +43,8 @@ export const ROOMS = [
     num: 'V',
     title: 'Le Cinéma des Édits',
     sub: 'One Piece vu par ses fans',
-    text: "Huit écrans, huit montages : des édits passionnés qui réécrivent les combats, les adieux et les éveils. Ici, la légende n'est plus seulement dessinée : elle est remixée, image par image, par ceux qui l'aiment.",
-    hint: "Salle obscure, écrans lumineux : prenez un siège.",
+    text: "Huit écrans sur les murs, et sous la voûte un cinéma rien qu'à vous : asseyez-vous sur l'une des deux banquettes et laissez défiler tous les montages de la collection, l'un après l'autre, comme dans une vraie salle.",
+    hint: "Asseyez-vous sur une banquette : la séance commence.",
   },
   {
     id: 'chefdoeuvre',
@@ -52,8 +52,8 @@ export const ROOMS = [
     num: 'VI',
     title: "Le Chef-d'Œuvre",
     sub: 'La Joconde des mers',
-    text: "Au bout de la nuit, sous le faisceau unique, veille le trésor du musée : Monkey D. Luffy, transformé en Gear 5, le guerrier libérateur. Autour de lui, cinq fruits du démon témoignent du prix de la liberté. La visite s'achève là où le rêve commence : « Je deviendrai le Roi des Pirates ! »",
-    hint: "La dernière salle — prenez votre temps.",
+    text: "Au bout de la nuit, sous le faisceau unique, veille le trésor du musée : Monkey D. Luffy, transformé en Gear 5, le guerrier libérateur. Autour de lui, cinq fruits du démon témoignent du prix de la liberté. Et sur le mur de droite, la bibliothèque : cinq tomes de l'édition couleur n'attendent que d'être feuilletés. La visite s'achève là où le rêve commence : « Je deviendrai le Roi des Pirates ! »",
+    hint: "Cliquez sur une reliure de la bibliothèque, à droite, pour ouvrir le livre.",
   },
 ];
 
@@ -428,14 +428,14 @@ export const WALL_TEXT = {
     left: {
       kicker: 'SALLE V',
       title: 'Les Édits',
-      body: "Huit écrans, huit montages : une sélection personnelle d'édits TikTok consacrés à One Piece. Un hommage des fans, image par image, à l'œuvre d'Eiichiro Oda.",
+      body: "Huit écrans, huit montages : une sélection personnelle d'édits TikTok consacrés à One Piece. Asseyez-vous sur une banquette : la séance continue avec toute la collection. Un hommage des fans, image par image, à l'œuvre d'Eiichiro Oda.",
       foot: 'OBSERVATOIRE DES FANS',
     },
     right: {
       kicker: 'CINÉMA',
       title: 'La légende\nremixée',
-      body: "Ici, la musique, le montage et le rythme réécrivent les combats, les adieux et les éveils. Asseyez-vous : la séance tourne en boucle.",
-      foot: 'HUIT ÉCRANS · EN BOUCLE',
+      body: "Ici, la musique, le montage et le rythme réécrivent les combats, les adieux et les éveils. Asseyez-vous : toute la collection défile sur grand écran.",
+      foot: 'HUIT ÉCRANS · SÉANCE PRIVÉE',
     },
   },
   hall5: {
@@ -462,6 +462,12 @@ export const WALL_TEXT = {
       title: 'Les fruits\ndu démon',
       body: "Cinq fruits, cinq malédictions et cinq promesses. Chacun porte le nom d'un rêve : liberté, feu, opération, séisme, ténèbres. Le prix à payer ? La mer vous oublie.",
       foot: 'SALLE DES RELIQUES',
+    },
+    library: {
+      kicker: 'LA BIBLIOTHÈQUE',
+      title: 'One Piece\nen couleur',
+      body: "Cinq tomes de l'édition couleur sont reliés sur ce mur.\nCliquez sur une reliure pour ouvrir le volume et tourner les pages, comme dans un vrai livre.",
+      foot: 'ÉDITION COULEUR · TOMES 1 À 5',
     },
   },
 };

@@ -9,6 +9,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
 import { buildMuseum, LAYOUT } from './museum.js';
 import { ROOMS, ROMAN } from './data.js';
+import { CINEMA_VIDEOS } from './cinemaList.js';
+import { BOOKS } from './booksList.js';
 
 /* ------------------------------------------------------------------ */
 /*  DOM                                                                */
@@ -28,6 +30,26 @@ const toastEl = $('#toast');
 const exploreBtn = $('#explore-btn');
 const soundBtn = $('#sound-btn');
 const navEl = $('#rooms-nav');
+const cinemaEl = $('#cinema');
+const cineVideo = $('#cine-video');
+const cineBackdropEl = $('#cine-backdrop');
+const cineMuteBtn = $('#cine-mute');
+const cineMuteLabel = $('#cine-mute-label');
+const cineInfoEl = $('#cine-info');
+const cineTitleEl = $('#cine-title');
+const cineSubEl = $('#cine-sub');
+const cineCountEl = $('#cine-count');
+const cineFillEl = $('#cine-progress-fill');
+const cineFadeEl = $('#cine-fade');
+const readerEl = $('#reader');
+const readerImg = $('#reader-img');
+const readerTitleEl = $('#reader-title');
+const readerCountEl = $('#reader-count');
+const readerTomesEl = $('#reader-tomes');
+const readerStage = $('#reader-stage');
+const readerPageEl = $('#reader-page');
+const readerPrevBtn = $('#reader-prev');
+const readerNextBtn = $('#reader-next');
 
 const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
 const EYE = 1.72;
@@ -183,7 +205,7 @@ const VIEWS = [
   { pos: [0.5, 1.72, -22.2], look: [-2.4, 2.8, -39.7] },
   { pos: [0, 1.72, -43.9], look: [0, 2.8, -66.5] },
   { pos: [-1.8, 1.72, -69.6], look: [4.6, 2.8, -86.5] },
-  { pos: [0.4, 1.72, -104.2], look: [0, 2.95, -120.2] },
+  { pos: [0.3, 1.72, -97.8], look: [0, 2.75, -120.2] },
   { pos: [0.3, 1.70, -126.0], look: [-0.5, 3.5, -146.8] },
 ];
 
@@ -231,7 +253,7 @@ function buildCurve(from, to) {
 }
 
 function goToRoom(idx, opts = {}) {
-  if (!state.started) return;
+  if (!state.started || state.mode === 'cinema') return;
   idx = ((idx % ROOMS.length) + ROOMS.length) % ROOMS.length;
   if (state.modalOpen) closeModal(true);
   if (state.mode === 'walk') {
@@ -328,6 +350,7 @@ function showCaption(idx, animate = true) {
   $('#cap-sub').textContent = r.sub;
   $('#cap-text').textContent = r.text;
   $('#cap-hint').textContent = r.hint;
+  $('#seat-btn').hidden = idx !== 4;
   const reveals = captionEl.querySelectorAll('.cap-reveal');
   gsap.killTweensOf([captionEl, reveals]);
   if (animate) {
@@ -386,8 +409,14 @@ function hideTooltip() {
   hovered = null;
 }
 
+function examineHint(ex) {
+  if (ex.kind === 'seat') return 'Cliquez pour vous asseoir';
+  if (ex.kind === 'book') return 'Cliquez pour ouvrir le livre';
+  return 'Cliquez pour examiner';
+}
+
 function updateHover() {
-  if (!state.started || state.modalOpen) { if (tooltipEl.classList.contains('is-on')) hideTooltip(); return; }
+  if (!state.started || state.modalOpen || state.mode === 'cinema') { if (tooltipEl.classList.contains('is-on')) hideTooltip(); return; }
 
   if (state.mode === 'walk') {
     if (!controls.isLocked) { hideTooltip(); return; }
@@ -396,7 +425,7 @@ function updateHover() {
       const ex = obj.userData.exhibit;
       if (hovered !== obj) {
         hovered = obj;
-        tooltipEl.innerHTML = `${ex.title || ex.name}<small>Cliquez pour examiner</small>`;
+        tooltipEl.innerHTML = `${ex.title || ex.name}<small>${examineHint(ex)}</small>`;
       }
       tooltipEl.classList.add('is-on');
       crosshairEl.classList.add('aim');
@@ -415,7 +444,7 @@ function updateHover() {
     const ex = obj.userData.exhibit;
     if (hovered !== obj) {
       hovered = obj;
-      tooltipEl.innerHTML = `${ex.title || ex.name}<small>${ex.kind === 'video' ? 'Montage fan · voir la fiche' : 'Cliquez pour examiner'}</small>`;
+      tooltipEl.innerHTML = `${ex.title || ex.name}<small>${examineHint(ex)}</small>`;
       canvas.style.cursor = 'pointer';
     }
     tooltipEl.classList.add('is-on');
@@ -608,6 +637,368 @@ function updateWalk(dt) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Cinéma des Édits — s'asseoir sur une banquette                    */
+/* ------------------------------------------------------------------ */
+const cinema = { active: false, index: 0, errors: 0, sound: true, fadeTl: null, infoTl: null, h: null, loadToken: 0 };
+const cineTmp = { look: new THREE.Vector3(), dir: new THREE.Vector3() };
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+
+function syncMuteBtn() {
+  const m = cineVideo.muted;
+  cineMuteBtn.classList.toggle('is-off', m);
+  cineMuteBtn.setAttribute('aria-pressed', String(!m));
+  cineMuteBtn.setAttribute('aria-label', m ? 'Activer le son' : 'Couper le son');
+  cineMuteLabel.textContent = m ? 'Muet' : 'Son';
+}
+
+function clearLoadHandlers() {
+  const h = cinema.h;
+  if (!h) return;
+  clearTimeout(h.timer);
+  cineVideo.removeEventListener('canplay', h.begin);
+  cineVideo.removeEventListener('loadeddata', h.begin);
+  cineVideo.removeEventListener('error', h.onErr);
+  cinema.h = null;
+}
+
+function showEditInfo() {
+  const v = CINEMA_VIDEOS[cinema.index];
+  cineCountEl.textContent = `${pad2(cinema.index + 1)} / ${pad2(CINEMA_VIDEOS.length)}`;
+  cineTitleEl.textContent = v.title;
+  cineSubEl.textContent = v.sub;
+  if (cinema.infoTl) cinema.infoTl.kill();
+  cinema.infoTl = gsap.timeline()
+    .fromTo(cineInfoEl, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power2.out' })
+    .to(cineInfoEl, { opacity: 0, y: 6, duration: 0.9, ease: 'power2.in', delay: 5.2 });
+}
+
+function loadEdit(reveal = false) {
+  clearLoadHandlers();
+  if (!cinema.active) return;
+  const item = CINEMA_VIDEOS[cinema.index];
+  const token = ++cinema.loadToken;
+  cineVideo.pause();
+  cineVideo.src = item.src;
+  cineVideo.load();
+  cineFillEl.style.width = '0%';
+  let done = false;
+
+  const begin = () => {
+    if (done || token !== cinema.loadToken || !cinema.active) return;
+    done = true;
+    clearLoadHandlers();
+    cinema.errors = 0;
+    const p = cineVideo.play();
+    if (p && p.catch) p.catch(() => {
+      if (token !== cinema.loadToken || !cinema.active) return;
+      cinema.sound = false;
+      cineVideo.muted = true;
+      syncMuteBtn();
+      const p2 = cineVideo.play();
+      if (p2 && p2.catch) p2.catch(() => {});
+    });
+    gsap.to(cineVideo, { opacity: 1, duration: 0.5, ease: 'power1.out' });
+    if (reveal) gsap.to(cineFadeEl, { opacity: 0, duration: 0.6, ease: 'power1.out' });
+    showEditInfo();
+  };
+  const onErr = () => {
+    if (token !== cinema.loadToken || !cinema.active) return;
+    clearLoadHandlers();
+    cinema.errors += 1;
+    if (cinema.errors >= 6) {
+      showToast('Lecture impossible : vérifiez les vidéos du dossier.');
+      standUp();
+      return;
+    }
+    cinema.index = (cinema.index + 1) % CINEMA_VIDEOS.length;
+    gsap.set(cineVideo, { opacity: 0 });
+    loadEdit(true);
+  };
+  cinema.h = { begin, onErr, timer: setTimeout(begin, 3000) };
+  cineVideo.addEventListener('canplay', begin);
+  cineVideo.addEventListener('loadeddata', begin);
+  cineVideo.addEventListener('error', onErr);
+}
+
+function changeEdit(delta) {
+  if (!cinema.active) return;
+  const n = CINEMA_VIDEOS.length;
+  cinema.index = ((cinema.index + delta) % n + n) % n;
+  if (cinema.fadeTl) cinema.fadeTl.kill();
+  if (cinema.infoTl) cinema.infoTl.kill();
+  gsap.to(cineInfoEl, { opacity: 0, y: 6, duration: 0.25, ease: 'power2.in' });
+  cinema.fadeTl = gsap.timeline()
+    .to(cineFadeEl, { opacity: 1, duration: 0.28, ease: 'power1.in' })
+    .call(() => { gsap.set(cineVideo, { opacity: 0 }); loadEdit(true); });
+}
+
+function sitDown(seatIndex) {
+  if (!state.started || state.mode === 'cinema' || !museum || !museum.cinema) return;
+  if (state.modalOpen) closeModal(true);
+  if (activeFlight) gsap.killTweensOf(activeFlight);
+  const token = ++flightToken;
+  state.flying = false;
+  hideTooltip();
+  hideCaption();
+  keys.clear();
+  cinema.active = true;
+  cinema.index = 0;
+  cinema.errors = 0;
+  cinema.sound = true;
+  cineVideo.muted = false;
+  syncMuteBtn();
+  state.mode = 'cinema';
+  document.body.classList.remove('is-walking');
+  document.body.classList.add('is-cinema');
+  cinemaEl.setAttribute('aria-hidden', 'false');
+
+  // la salle s'éteint : les écrans muraux se mettent en pause
+  museum.videos.forEach((v) => v.el.pause());
+  gsap.killTweensOf([cineVideo, cineFadeEl, cineBackdropEl, cineInfoEl]);
+  gsap.set(cineVideo, { opacity: 0 });
+  gsap.set(cineFadeEl, { opacity: 0 });
+  gsap.set(cineBackdropEl, { opacity: 0 });
+  gsap.set(cineInfoEl, { opacity: 0 });
+
+  const seat = museum.cinema.seats[seatIndex] || museum.cinema.seats[0];
+  const fromPos = camera.position.clone();
+  camera.getWorldDirection(cineTmp.dir);
+  const fromLook = fromPos.clone().addScaledVector(cineTmp.dir, 10);
+  const toPos = seat.pos.clone();
+  const toLook = seat.look.clone();
+  const fov0 = camera.fov;
+  const dur = THREE.MathUtils.clamp(1.1 + fromPos.distanceTo(toPos) * 0.075, 1.4, 2.8);
+  const fl = { t: 0 };
+  activeFlight = fl;
+  state.flying = true;
+  gsap.to(fl, {
+    t: 1, duration: dur, ease: 'power3.inOut',
+    onUpdate: () => {
+      if (token !== flightToken) return;
+      const e = fl.t;
+      camera.position.lerpVectors(fromPos, toPos, e);
+      cineTmp.look.lerpVectors(fromLook, toLook, e);
+      camera.lookAt(cineTmp.look);
+      camera.fov = fov0 + (40 - fov0) * e;
+      camera.updateProjectionMatrix();
+    },
+    onComplete: () => {
+      if (token !== flightToken) return;
+      state.flying = false;
+      camera.position.copy(toPos);
+      camera.lookAt(toLook);
+      camera.fov = 40;
+      camera.updateProjectionMatrix();
+      // fondu au noir puis lancement de la séance
+      gsap.to(cineBackdropEl, {
+        opacity: 1, duration: 0.8, ease: 'power2.inOut', delay: 0.3,
+        onComplete: () => { if (cinema.active) loadEdit(false); },
+      });
+    },
+  });
+}
+
+function standUp() {
+  if (state.mode !== 'cinema') return;
+  cinema.active = false;
+  cinema.loadToken++;
+  clearLoadHandlers();
+  if (cinema.fadeTl) cinema.fadeTl.kill();
+  if (cinema.infoTl) cinema.infoTl.kill();
+  gsap.killTweensOf([cineVideo, cineFadeEl, cineBackdropEl, cineInfoEl]);
+  cineVideo.muted = true;
+  syncMuteBtn();
+  cineVideo.pause();
+  setTimeout(() => {
+    if (!cinema.active) { cineVideo.pause(); cineVideo.muted = true; }
+  }, 300);
+  gsap.to(cineVideo, { opacity: 0, duration: 0.6, ease: 'power2.inOut' });
+  gsap.to(cineBackdropEl, { opacity: 0, duration: 0.9, ease: 'power2.inOut' });
+  gsap.to(cineFadeEl, { opacity: 0, duration: 0.25 });
+  gsap.to(cineInfoEl, { opacity: 0, y: 8, duration: 0.35, ease: 'power2.in' });
+  state.mode = 'tour';
+  document.body.classList.remove('is-cinema');
+  cinemaEl.setAttribute('aria-hidden', 'true');
+
+  // les écrans muraux se rallument
+  if (museum) museum.videos.forEach((v) => { v.el.play().catch(() => {}); });
+
+  // retour à la visite guidée de la salle
+  const token = ++flightToken;
+  const fromPos = camera.position.clone();
+  camera.getWorldDirection(cineTmp.dir);
+  const fromLook = fromPos.clone().addScaledVector(cineTmp.dir, 10);
+  const toPos = new THREE.Vector3(...VIEWS[4].pos);
+  const toLook = new THREE.Vector3(...VIEWS[4].look);
+  tour.look.copy(fromLook);
+  const fov0 = camera.fov;
+  const fl = { t: 0 };
+  activeFlight = fl;
+  state.flying = true;
+  gsap.to(fl, {
+    t: 1, duration: 1.6, ease: 'power3.inOut', delay: 0.25,
+    onUpdate: () => {
+      if (token !== flightToken) return;
+      const e = fl.t;
+      camera.position.lerpVectors(fromPos, toPos, e);
+      tour.look.lerpVectors(fromLook, toLook, e);
+      camera.fov = fov0 + (50 - fov0) * e;
+      camera.updateProjectionMatrix();
+    },
+    onComplete: () => {
+      if (token !== flightToken) return;
+      state.flying = false;
+      state.room = 4;
+      camera.fov = 50;
+      camera.updateProjectionMatrix();
+      updateChrome(4);
+      showCaption(4, true);
+    },
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Bibliothèque — lecteur de tomes                                    */
+/* ------------------------------------------------------------------ */
+const reader = { open: false, book: 0, page: 0, token: 0, fromWalk: false, tabs: [] };
+let readerDrag = null;
+
+function bookPageUrl(bi, p) {
+  const b = BOOKS[bi];
+  return `${b.dir}${String(p + 1).padStart(3, '0')}.webp`;
+}
+
+function savedBookPage(id) {
+  try {
+    const v = parseInt(localStorage.getItem(`op_book_${id}`) || '1', 10);
+    return Number.isFinite(v) ? Math.max(0, v - 1) : 0;
+  } catch (e) { return 0; }
+}
+
+function saveBookPage(id, p) {
+  try { localStorage.setItem(`op_book_${id}`, String(p + 1)); } catch (e) { /* */ }
+}
+
+function updateReaderChrome() {
+  const b = BOOKS[reader.book];
+  readerTitleEl.textContent = `Tome ${b.id} — ${b.name}`;
+  reader.tabs.forEach((btn, i) => {
+    const on = i === reader.book;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-current', on ? 'true' : 'false');
+  });
+}
+
+function showBookPage(p) {
+  const b = BOOKS[reader.book];
+  reader.page = Math.max(0, Math.min(b.pages - 1, p));
+  const tok = ++reader.token;
+  readerCountEl.textContent = `Page ${reader.page + 1} / ${b.pages}`;
+  readerPrevBtn.disabled = reader.page <= 0;
+  readerNextBtn.disabled = reader.page >= b.pages - 1;
+  readerImg.classList.remove('is-ready');
+  readerPageEl.classList.add('is-loading');
+  const pre = new Image();
+  pre.onload = () => {
+    if (tok !== reader.token) return;
+    readerImg.src = pre.src;
+    readerImg.alt = `${b.name} — page ${reader.page + 1}`;
+    readerPageEl.classList.remove('is-loading');
+    readerImg.classList.add('is-ready');
+  };
+  pre.onerror = () => {
+    if (tok !== reader.token) return;
+    readerPageEl.classList.remove('is-loading');
+    readerImg.classList.remove('is-ready');
+  };
+  pre.src = bookPageUrl(reader.book, reader.page);
+  for (const q of [reader.page + 1, reader.page + 2, reader.page - 1]) {
+    if (q >= 0 && q < b.pages) { const im = new Image(); im.src = bookPageUrl(reader.book, q); }
+  }
+  saveBookPage(b.id, reader.page);
+}
+
+function turnBookPage(delta) {
+  if (!reader.open) return;
+  const b = BOOKS[reader.book];
+  const p = reader.page + delta;
+  if (p < 0 || p >= b.pages) return;
+  showBookPage(p);
+}
+
+function selectBook(bi, page = null) {
+  reader.book = Math.max(0, Math.min(BOOKS.length - 1, bi));
+  updateReaderChrome();
+  showBookPage(page == null ? savedBookPage(BOOKS[reader.book].id) : page);
+}
+
+function openBook(bi, page = null) {
+  if (!state.started || state.mode === 'cinema' || reader.open || state.flying) return;
+  if (state.modalOpen) closeModal(true);
+  reader.open = true;
+  state.modalOpen = true;
+  hideTooltip();
+  reader.fromWalk = state.mode === 'walk';
+  readerEl.classList.add('is-open');
+  readerEl.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('is-reading');
+  selectBook(bi ?? 0, page);
+  $('#reader-close').focus({ preventScroll: true });
+}
+
+function closeBook() {
+  if (!reader.open) return;
+  reader.open = false;
+  reader.token++;
+  state.modalOpen = false;
+  readerEl.classList.remove('is-open');
+  readerEl.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('is-reading');
+  if (reader.fromWalk) {
+    reader.fromWalk = false;
+    showToast('Cliquez sur la scène pour reprendre l’exploration.');
+    return;
+  }
+  canvas.focus({ preventScroll: true });
+}
+
+BOOKS.forEach((b, i) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'reader-tome';
+  btn.title = `Tome ${b.id} — ${b.name}`;
+  btn.innerHTML = `<span class="rt-num">${b.id}</span><span class="rt-txt">Tome ${b.id}</span>`;
+  btn.addEventListener('click', () => {
+    if (reader.open && reader.book !== i) selectBook(i);
+  });
+  readerTomesEl.appendChild(btn);
+  reader.tabs.push(btn);
+});
+
+readerPrevBtn.addEventListener('click', () => turnBookPage(-1));
+readerNextBtn.addEventListener('click', () => turnBookPage(1));
+$('#reader-close').addEventListener('click', () => closeBook());
+
+readerStage.addEventListener('pointerdown', (e) => {
+  if (!reader.open || e.target.closest('button')) return;
+  readerDrag = { x: e.clientX, y: e.clientY };
+});
+readerStage.addEventListener('pointerup', (e) => {
+  if (!readerDrag || !reader.open) { readerDrag = null; return; }
+  const d = readerDrag;
+  readerDrag = null;
+  if (e.target.closest('button')) return;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) { turnBookPage(dx < 0 ? 1 : -1); return; }
+  if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+    const r = readerStage.getBoundingClientRect();
+    turnBookPage(e.clientX < r.left + r.width / 2 ? -1 : 1);
+  }
+});
+readerStage.addEventListener('pointercancel', () => { readerDrag = null; });
+
+/* ------------------------------------------------------------------ */
 /*  Toast                                                              */
 /* ------------------------------------------------------------------ */
 let toastTl = null;
@@ -725,7 +1116,7 @@ function enterMuseum() {
   gsap.fromTo('#rooms-nav', { opacity: 0, x: 14 }, { opacity: 1, x: 0, duration: 1.0, delay: 0.85, ease: 'power2.out' });
   gsap.fromTo('#pager', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 1.0, delay: 0.85, ease: 'power2.out' });
 
-  // videos
+  // les 8 écrans muraux tournent en boucle
   if (museum) museum.videos.forEach((v) => { v.el.play().catch(() => {}); });
 
   state.mode = 'tour';
@@ -740,6 +1131,21 @@ $('#next-btn').addEventListener('click', () => goToRoom(state.room + 1));
 $('#modal-close').addEventListener('click', () => closeModal());
 modalEl.addEventListener('pointerdown', (e) => { if (e.target === modalEl) closeModal(); });
 
+$('#seat-btn').addEventListener('click', () => sitDown(0));
+$('#cine-prev').addEventListener('click', () => changeEdit(-1));
+$('#cine-next').addEventListener('click', () => changeEdit(1));
+$('#cine-stand').addEventListener('click', () => standUp());
+cineMuteBtn.addEventListener('click', () => {
+  cinema.sound = !cinema.sound;
+  cineVideo.muted = !cinema.sound;
+  syncMuteBtn();
+});
+cineVideo.addEventListener('ended', () => {
+  if (cinema.active) changeEdit(1);
+});
+cineVideo.volume = 0.9;
+syncMuteBtn();
+
 /* Global input */
 window.addEventListener('pointermove', (e) => {
   if (state.mode === 'walk') return;
@@ -750,30 +1156,64 @@ window.addEventListener('pointermove', (e) => {
 });
 
 canvas.addEventListener('click', (e) => {
-  if (!state.started || state.modalOpen) return;
+  if (!state.started || state.modalOpen || state.mode === 'cinema') return;
   if (state.mode === 'walk') { requestWalkLock(); return; }
   if (state.flying) return;
   const nx = (e.clientX / window.innerWidth) * 2 - 1;
   const ny = -(e.clientY / window.innerHeight) * 2 + 1;
   const obj = pickAt(nx, ny);
-  if (obj) openModal(obj.userData.exhibit);
+  if (!obj) return;
+  const ex = obj.userData.exhibit;
+  if (ex.kind === 'seat') sitDown(ex.seatIndex ?? 0);
+  else if (ex.kind === 'book') openBook(ex.bookIndex ?? 0);
+  else openModal(ex);
 });
 
 canvas.addEventListener('mousedown', (e) => {
   if (state.mode !== 'walk' || !controls.isLocked || state.modalOpen || e.button !== 0) return;
   const obj = pickAt(0, 0);
-  if (obj) {
-    resumeWalkOnClose = true;
-    openModal(obj.userData.exhibit);
+  if (!obj) return;
+  const ex = obj.userData.exhibit;
+  if (ex.kind === 'seat') {
+    resumeWalkOnClose = false;
+    sitDown(ex.seatIndex ?? 0);
     controls.unlock();
+    return;
   }
+  if (ex.kind === 'book') {
+    resumeWalkOnClose = false;
+    openBook(ex.bookIndex ?? 0);
+    controls.unlock();
+    return;
+  }
+  resumeWalkOnClose = true;
+  openModal(ex);
+  controls.unlock();
 });
 
 window.addEventListener('keydown', (e) => {
+  if (reader.open) {
+    if (e.code === 'Escape') { e.preventDefault(); closeBook(); return; }
+    if (e.code === 'ArrowRight' || e.code === 'Space' || e.code === 'PageDown') { e.preventDefault(); turnBookPage(1); return; }
+    if (e.code === 'ArrowLeft' || e.code === 'PageUp') { e.preventDefault(); turnBookPage(-1); return; }
+    if (e.code === 'Home') { e.preventDefault(); showBookPage(0); return; }
+    if (e.code === 'End') { e.preventDefault(); showBookPage(BOOKS[reader.book].pages - 1); return; }
+    if (/^Digit[1-9]$/.test(e.code)) {
+      const n = Number(e.code.slice(5));
+      if (n >= 1 && n <= BOOKS.length) { e.preventDefault(); selectBook(n - 1, 0); }
+    }
+    return;
+  }
   if (e.code === 'Escape' && state.modalOpen) {
     const wasWalking = state.mode === 'walk' && resumeWalkOnClose;
     closeModal(false, false);
     if (wasWalking) showToast('Cliquez sur la scène pour reprendre l’exploration.');
+    return;
+  }
+  if (state.mode === 'cinema') {
+    if (e.code === 'Escape' || e.code === 'KeyE') { e.preventDefault(); standUp(); return; }
+    if (e.code === 'ArrowRight') { e.preventDefault(); changeEdit(1); return; }
+    if (e.code === 'ArrowLeft') { e.preventDefault(); changeEdit(-1); return; }
     return;
   }
   if (e.code === 'KeyE' && !e.repeat && !state.modalOpen && state.started) {
@@ -848,6 +1288,11 @@ function frame() {
   }
 
   if (museum) museum.tick(dt, t);
+  if (cinema.active) {
+    const d = cineVideo.duration;
+    const p = d && Number.isFinite(d) ? Math.min(1, cineVideo.currentTime / d) : 0;
+    cineFillEl.style.width = `${(p * 100).toFixed(2)}%`;
+  }
   updateHover();
   finalPass.uniforms.uTime.value = t;
   composer.render();
