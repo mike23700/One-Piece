@@ -597,7 +597,8 @@ export function makeWallTextTexture(spec, opts = {}) {
   const L = layout;
   let y = padY + Math.max(0, (availH - L.total) * (opts.valign === 'center' ? 0.5 : 0.12));
   ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'left';
+  // les titres et le corps suivent l'alignement demandé (le kicker et le pied gèrent le leur)
+  ctx.textAlign = isCenter ? 'center' : 'left';
 
   if (spec.kicker) {
     ctx.font = `600 ${L.kick}px ${DISPLAY}`;
