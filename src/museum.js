@@ -713,15 +713,14 @@ export async function buildMuseum(scene, renderer, images) {
     slots.forEach(([sx, sy], k) => {
       const item = VIDEOS[k];
       const el = document.createElement('video');
-      el.src = item.src;
+      el.preload = 'none';
       el.muted = true;
       el.loop = true;
       el.playsInline = true;
       el.crossOrigin = 'anonymous';
-      el.preload = 'auto';
+      el.src = item.src;
       el.setAttribute('playsinline', '');
       el.setAttribute('webkit-playsinline', '');
-      el.load();
       const vt = new THREE.VideoTexture(el);
       vt.colorSpace = THREE.SRGBColorSpace;
       vt.minFilter = THREE.LinearFilter;

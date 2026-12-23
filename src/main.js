@@ -220,6 +220,16 @@ const parallaxEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 const mouse = { x: 0, y: 0, px: 0, py: 0, active: false };
 let museum = null;
+let wallVideosOn = false;
+function startWallVideos() {
+  if (wallVideosOn || !museum) return;
+  wallVideosOn = true;
+  museum.videos.forEach((v) => {
+    v.el.preload = 'auto';
+    v.el.load();
+    v.el.play().catch(() => {});
+  });
+}
 let flightToken = 0;
 let activeFlight = null;
 
@@ -255,6 +265,7 @@ function buildCurve(from, to) {
 function goToRoom(idx, opts = {}) {
   if (!state.started || state.mode === 'cinema') return;
   idx = ((idx % ROOMS.length) + ROOMS.length) % ROOMS.length;
+  if (idx === 4) startWallVideos();
   if (state.modalOpen) closeModal(true);
   if (state.mode === 'walk') {
     state.mode = 'tour';
@@ -550,6 +561,7 @@ function enterWalk() {
   state.flying = false;
   hideTooltip();
   state.mode = 'walk';
+  if (state.room === 4) startWallVideos();
   walkVel.set(0, 0, 0);
   keys.clear();
   requestWalkLock();
@@ -606,6 +618,7 @@ function returnToTour() {
 
 function updateWalk(dt) {
   if (!controls.isLocked) return;
+  if (!wallVideosOn && camera.position.z < -92 && camera.position.z > -122) startWallVideos();
   const k = keys;
   const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
   const s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
@@ -1116,8 +1129,8 @@ function enterMuseum() {
   gsap.fromTo('#rooms-nav', { opacity: 0, x: 14 }, { opacity: 1, x: 0, duration: 1.0, delay: 0.85, ease: 'power2.out' });
   gsap.fromTo('#pager', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 1.0, delay: 0.85, ease: 'power2.out' });
 
-  // les 8 écrans muraux tournent en boucle
-  if (museum) museum.videos.forEach((v) => { v.el.play().catch(() => {}); });
+  // les 8 écrans muraux de la salle du cinéma se chargent à l'approche
+  if (state.room === 4) startWallVideos();
 
   state.mode = 'tour';
   playIntro();
