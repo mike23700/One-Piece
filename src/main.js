@@ -73,8 +73,9 @@ try {
   bootError("WebGL n'est pas disponible dans ce navigateur : activez l'accélération matérielle puis rechargez la page (Ctrl + Maj + R).");
   throw err;
 }
-let DPR = Math.min(window.devicePixelRatio || 1, 1.6);
-if (IS_TOUCH) DPR = Math.min(DPR, 1.25);
+const DPR_MAX = IS_TOUCH ? Math.min(window.devicePixelRatio || 1, 1.25) : Math.min(window.devicePixelRatio || 1, 1.6);
+const DPR_MIN = Math.min(DPR_MAX, 0.85);
+let DPR = DPR_MAX;
 renderer.setPixelRatio(DPR);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -82,6 +83,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// les ombres du musée sont statiques : on ne redessine les shadow maps que sur demande
+renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050403);
@@ -221,16 +224,37 @@ const parallaxEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 const mouse = { x: 0, y: 0, px: 0, py: 0, active: false };
 let museum = null;
-let wallVideosOn = false;
+/*
+ * Écrans muraux du cinéma : chargés à la première approche, puis lus uniquement
+ * quand la caméra est assez près pour les voir (salles IV et abords). Ailleurs, ou
+ * onglet masqué, ou pendant la séance, ils sont en pause : plus de décodage vidéo
+ * ni d'envoi de frames au GPU pour rien.
+ */
+const WALL_ZONE = { near: -70, far: -121 };
+let wallVideosLoaded = false;
+let wallVideosPlaying = false;
 function startWallVideos() {
-  if (wallVideosOn || !museum) return;
-  wallVideosOn = true;
+  if (wallVideosLoaded || !museum) return;
+  wallVideosLoaded = true;
   museum.videos.forEach((v) => {
     v.el.preload = 'auto';
     v.el.load();
-    v.el.play().catch(() => {});
+  });
+  syncWallVideos();
+}
+function syncWallVideos() {
+  if (!museum || !wallVideosLoaded) return;
+  const z = camera.position.z;
+  const want = state.started && state.mode !== 'cinema' && !document.hidden
+    && z < WALL_ZONE.near && z > WALL_ZONE.far;
+  if (want === wallVideosPlaying) return;
+  wallVideosPlaying = want;
+  museum.videos.forEach((v) => {
+    if (want) { const p = v.el.play(); if (p && p.catch) p.catch(() => {}); }
+    else v.el.pause();
   });
 }
+document.addEventListener('visibilitychange', syncWallVideos);
 let flightToken = 0;
 let activeFlight = null;
 
@@ -620,7 +644,7 @@ function returnToTour() {
 
 function updateWalk(dt) {
   if (!controls.isLocked) return;
-  if (!wallVideosOn && camera.position.z < -92 && camera.position.z > -122) startWallVideos();
+  if (!wallVideosLoaded && camera.position.z < -92 && camera.position.z > -122) startWallVideos();
   const k = keys;
   const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
   const s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
@@ -769,7 +793,7 @@ function sitDown(seatIndex) {
   cinemaEl.setAttribute('aria-hidden', 'false');
 
   // la salle s'éteint : les écrans muraux se mettent en pause, la musique se tait
-  museum.videos.forEach((v) => v.el.pause());
+  syncWallVideos();
   music.close();
   music.duck(true);
   gsap.killTweensOf([cineVideo, cineFadeEl, cineBackdropEl, cineInfoEl]);
@@ -839,7 +863,7 @@ function standUp() {
   cinemaEl.setAttribute('aria-hidden', 'true');
 
   // les écrans muraux se rallument, la musique reprend
-  if (museum) museum.videos.forEach((v) => { v.el.play().catch(() => {}); });
+  syncWallVideos();
   music.duck(false);
 
   // retour à la visite guidée de la salle
@@ -1306,14 +1330,47 @@ canvas.addEventListener('touchend', (e) => {
   }
 }, { passive: true });
 
-window.addEventListener('resize', () => {
+function applySize() {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(DPR);
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(DPR);
   composer.setSize(w, h);
   bloomPass.resolution.set(w, h);
+}
+// les render targets sont réalloués à chaque setSize : on attend la fin du redimensionnement
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(applySize, 140);
 });
+
+/*
+ * Résolution adaptative : si la machine n'arrive plus à suivre (moyenne > 22 ms
+ * par image sur ~2 s), on baisse légèrement la densité de pixels ; quand tout est
+ * fluide pendant longtemps, on remonte vers la qualité maximale.
+ */
+const perf = { acc: 0, frames: 0, good: 0, cooldown: 3 };
+function adaptResolution(rawDt) {
+  if (document.hidden || rawDt > 0.25) return;  // onglet repris / saccade isolée : mesure non représentative
+  perf.acc += rawDt;
+  perf.frames += 1;
+  if (perf.acc < 2) return;
+  const avg = perf.acc / perf.frames;
+  perf.acc = 0; perf.frames = 0;
+  if (perf.cooldown > 0) { perf.cooldown -= 1; return; }
+  let next = DPR;
+  if (avg > 0.022 && DPR > DPR_MIN) { next = Math.max(DPR_MIN, DPR - 0.15); perf.good = 0; }
+  else if (avg < 0.0135 && DPR < DPR_MAX) { perf.good += 1; if (perf.good >= 3) { next = Math.min(DPR_MAX, DPR + 0.1); perf.good = 0; } }
+  else perf.good = 0;
+  if (Math.abs(next - DPR) > 0.01) {
+    DPR = next;
+    applySize();
+    perf.cooldown = 1;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /*  Frame loop                                                         */
@@ -1332,10 +1389,15 @@ function updateTourCamera() {
   camera.quaternion.copy(baseQuat).multiply(parallaxQuat);
 }
 
+let wallCheckT = 0;
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
   const t = clock.elapsedTime;
+  adaptResolution(rawDt);
+  wallCheckT += dt;
+  if (wallCheckT > 0.25) { wallCheckT = 0; syncWallVideos(); }
 
   if (state.mode === 'tour') {
     updateTourCamera();
@@ -1357,6 +1419,32 @@ function frame() {
 /* ------------------------------------------------------------------ */
 /*  Boot                                                               */
 /* ------------------------------------------------------------------ */
+/*
+ * Les textures procédurales (murs, plaques, cartels...) sont dessinées dans des
+ * canvas 2D. Une fois envoyées au GPU, ces canvas ne servent plus : on les réduit
+ * à 1 px pour rendre ~300 Mo de RAM au navigateur (crucial sur mobile).
+ */
+function releaseCanvasSources(root) {
+  const textures = new Set();
+  const MAP_KEYS = ['map', 'emissiveMap', 'alphaMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'normalMap', 'aoMap'];
+  root.traverse((o) => {
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      for (const k of MAP_KEYS) {
+        const tx = m[k];
+        if (tx && tx.isCanvasTexture && tx.image instanceof HTMLCanvasElement) textures.add(tx);
+      }
+    }
+  });
+  const canvases = new Set();
+  for (const tx of textures) {
+    renderer.initTexture(tx);
+    canvases.add(tx.image);
+  }
+  for (const c of canvases) { c.width = 1; c.height = 1; }
+}
+
 async function boot() {
   setProgress(5);
   const watchdog = setTimeout(() => {
@@ -1364,12 +1452,8 @@ async function boot() {
     bootError('Le chargement se prolonge… rechargez la page (Ctrl + Maj + R) si rien ne se passe.');
   }, 20000);
 
-  // landing hero video (non-blocking)
   heroVideo.addEventListener('canplay', () => heroVideo.classList.add('is-on'), { once: true });
   heroVideo.addEventListener('loadeddata', () => heroVideo.classList.add('is-on'), { once: true });
-  heroVideo.load();
-  const heroPlay = heroVideo.play();
-  if (heroPlay && heroPlay.catch) heroPlay.catch(() => {});
 
   // fonts
   const fontsP = Promise.all([
@@ -1388,6 +1472,12 @@ async function boot() {
     loaded++;
     setProgress(6 + (loaded / entries.length) * 62);
   }));
+  // la vidéo d'accueil ne concurrence plus le téléchargement des œuvres
+  heroVideo.preload = 'auto';
+  heroVideo.load();
+  const heroPlay = heroVideo.play();
+  if (heroPlay && heroPlay.catch) heroPlay.catch(() => {});
+
   await fontsP;
   try { await document.fonts.ready; } catch (e) { /* */ }
 
@@ -1395,6 +1485,8 @@ async function boot() {
   await uiYield();
 
   museum = await buildMuseum(scene, renderer, images);
+  renderer.shadowMap.needsUpdate = true;
+  releaseCanvasSources(scene);
   setProgress(94);
   await uiYield();
 
