@@ -11,6 +11,7 @@ import { buildMuseum, LAYOUT } from './museum.js';
 import { ROOMS, ROMAN } from './data.js';
 import { CINEMA_VIDEOS } from './cinemaList.js';
 import { BOOKS } from './booksList.js';
+import { createMusic } from './music.js';
 
 /* ------------------------------------------------------------------ */
 /*  DOM                                                                */
@@ -569,6 +570,7 @@ function enterWalk() {
 
 controls.addEventListener('lock', () => {
   if (state.mode !== 'walk') state.mode = 'walk';
+  if (music.isOpen) music.close();
   document.body.classList.add('is-walking');
   camera.position.y = EYE;
   camera.fov = 56; camera.updateProjectionMatrix();
@@ -766,8 +768,10 @@ function sitDown(seatIndex) {
   document.body.classList.add('is-cinema');
   cinemaEl.setAttribute('aria-hidden', 'false');
 
-  // la salle s'éteint : les écrans muraux se mettent en pause
+  // la salle s'éteint : les écrans muraux se mettent en pause, la musique se tait
   museum.videos.forEach((v) => v.el.pause());
+  music.close();
+  music.duck(true);
   gsap.killTweensOf([cineVideo, cineFadeEl, cineBackdropEl, cineInfoEl]);
   gsap.set(cineVideo, { opacity: 0 });
   gsap.set(cineFadeEl, { opacity: 0 });
@@ -834,8 +838,9 @@ function standUp() {
   document.body.classList.remove('is-cinema');
   cinemaEl.setAttribute('aria-hidden', 'true');
 
-  // les écrans muraux se rallument
+  // les écrans muraux se rallument, la musique reprend
   if (museum) museum.videos.forEach((v) => { v.el.play().catch(() => {}); });
+  music.duck(false);
 
   // retour à la visite guidée de la salle
   const token = ++flightToken;
@@ -1113,6 +1118,33 @@ soundBtn.addEventListener('click', () => {
 });
 
 /* ------------------------------------------------------------------ */
+/*  Playlist de bord (touche S, ou M pendant l'exploration)            */
+/* ------------------------------------------------------------------ */
+let playlistFromWalk = false;
+const music = createMusic({
+  panel: $('#playlist'),
+  chip: $('#music-chip'),
+  onOpenChange: (open) => {
+    if (open) {
+      hideTooltip();
+      // en exploration, on libère la souris pour pouvoir cliquer dans la liste
+      if (state.mode === 'walk' && controls.isLocked) {
+        playlistFromWalk = true;
+        resumeWalkOnClose = true;
+        controls.unlock();
+      }
+      return;
+    }
+    if (playlistFromWalk) {
+      playlistFromWalk = false;
+      resumeWalkOnClose = false;
+      if (state.mode === 'walk' && !controls.isLocked) showToast('Cliquez sur la scène pour reprendre l’exploration.');
+    }
+    if (!state.modalOpen) canvas.focus({ preventScroll: true });
+  },
+});
+
+/* ------------------------------------------------------------------ */
 /*  Enter museum                                                       */
 /* ------------------------------------------------------------------ */
 function enterMuseum() {
@@ -1205,6 +1237,17 @@ canvas.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  const musicKey = (e.code === 'KeyS' && state.mode !== 'walk') || e.code === 'KeyM';
+  if (music.isOpen) {
+    if (musicKey && !e.repeat) { e.preventDefault(); music.close(); return; }
+    if (music.handleKey(e)) { e.preventDefault(); return; }
+    if (e.code !== 'Tab') return;
+  }
+  if (musicKey && !e.repeat && state.started && !reader.open && !state.modalOpen && state.mode !== 'cinema') {
+    e.preventDefault();
+    music.open();
+    return;
+  }
   if (reader.open) {
     if (e.code === 'Escape') { e.preventDefault(); closeBook(); return; }
     if (e.code === 'ArrowRight' || e.code === 'Space' || e.code === 'PageDown') { e.preventDefault(); turnBookPage(1); return; }

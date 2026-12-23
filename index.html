@@ -37,7 +37,7 @@
       <h1>Le Musée des <em>Grands Lignes</em></h1>
       <p class="lede">Poussez les portes d’un Louvre imaginaire dédié à One Piece : l’homme derrière l’œuvre, son équipage, sa géographie, ses légendes — et le chef-d’œuvre qui attend au bout de la nuit.</p>
       <button id="enter-btn" class="btn-gold" type="button"><span>Entrer dans le musée</span></button>
-      <p class="landing-note">Visite guidée · Exploration libre au clavier (touche E) · Environ 5 minutes</p>
+      <p class="landing-note">Visite guidée · Exploration libre (touche E) · Playlist (touche S) · Environ 5 minutes</p>
     </div>
     <p class="landing-credit">Site de fan non officiel · One Piece © Eiichiro Oda / Shueisha / Toei Animation · Montages issus d’une collection personnelle</p>
   </section>
@@ -49,6 +49,9 @@
       <span class="brand-text"><strong>LE MUSÉE</strong><small>DES GRANDS LIGNES</small></span>
     </div>
     <div class="hud-actions">
+      <button id="music-chip" class="pill pill-music" type="button" aria-pressed="false" aria-controls="playlist" title="Playlist de bord (raccourci : S, ou M en exploration)">
+        <span class="pl-eq pl-eq-chip" aria-hidden="true"><i></i><i></i><i></i></span><span data-pl="chip-label" class="pill-music-label">Musique</span>
+      </button>
       <button id="sound-btn" class="pill" type="button" aria-pressed="false" title="Ambiance sonore">
         <span class="pill-dot"></span><span id="sound-label">Son</span>
       </button>
@@ -91,10 +94,45 @@
     <kbd>ZQSD</kbd><span>/</span><kbd>WASD</kbd><span>marcher</span><i></i>
     <kbd>Souris</kbd><span>regarder</span><i></i>
     <kbd>Maj</kbd><span>courir</span><i></i>
+    <kbd>M</kbd><span>musique</span><i></i>
     <kbd>E</kbd><kbd>Échap</kbd><span>visite guidée</span>
   </div>
 
   <div id="toast" role="status"></div>
+
+  <!-- Playlist de bord -->
+  <section id="playlist" aria-hidden="true" aria-label="Playlist de bord">
+    <header class="pl-head">
+      <p class="pl-kicker">Playlist de bord</p>
+      <button data-pl="close" class="pl-close" type="button" aria-label="Fermer la playlist">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="pl-now">
+      <p data-pl="title" class="pl-title"></p>
+      <p data-pl="sub" class="pl-sub"></p>
+      <div data-pl="seek" class="pl-seek" role="presentation"><span data-pl="fill" class="pl-fill"></span></div>
+      <p data-pl="time" class="pl-time">0:00 / 0:00</p>
+      <div class="pl-ctrl">
+        <button data-pl="prev" class="round" type="button" aria-label="Piste précédente">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 5v14M18 5.5l-8.5 6.5 8.5 6.5z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        </button>
+        <button data-pl="play" class="round pl-play" type="button" aria-label="Lecture">
+          <svg class="i-play" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>
+          <svg class="i-pause" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></svg>
+        </button>
+        <button data-pl="next" class="round" type="button" aria-label="Piste suivante">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M17 5v14M6 5.5l8.5 6.5L6 18.5z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        </button>
+        <label class="pl-vol"><span class="sr-only">Volume</span>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <input data-pl="vol" type="range" min="0" max="100" step="1" value="60" />
+        </label>
+      </div>
+    </div>
+    <ol data-pl="list" class="pl-list"></ol>
+    <p class="pl-foot"><kbd>↑</kbd><kbd>↓</kbd> choisir · <kbd>Entrée</kbd> jouer · <kbd>Espace</kbd> pause · <kbd>S</kbd> fermer<br />Musiques libres de droits — <a href="https://opengameart.org" target="_blank" rel="noopener">OpenGameArt.org</a> (CC0 / CC-BY)</p>
+  </section>
 
   <!-- Cinéma des Édits -->
   <div id="cinema" aria-hidden="true">
