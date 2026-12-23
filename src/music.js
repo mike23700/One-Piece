@@ -1,5 +1,5 @@
 import gsap from 'gsap';
-import { OST } from './ostList.js';
+import { OST, OFFICIAL_ALBUMS } from './ostList.js';
 
 /*
  * Lecteur de musique de bord : un seul <audio>, fondus entre les pistes,
@@ -113,6 +113,7 @@ export function createMusic({ panel, chip, onOpenChange }) {
 
   /* ---------------- lecture ---------------- */
   function startAudio() {
+    pauseSpotify();
     const p = audio.play();
     if (p && p.catch) {
       p.catch(() => {
@@ -210,9 +211,81 @@ export function createMusic({ panel, chip, onOpenChange }) {
     renderProgress();
   });
 
+  /* ---------------- OST officielles (lecteur Spotify intégré) ---------------- */
+  /*
+   * Le lecteur n'est chargé qu'à la première ouverture de l'onglet. L'API iFrame
+   * de Spotify signale lecture et pause : les deux lecteurs ne jouent jamais en même temps.
+   */
+  const spotify = { controller: null, loading: false, playing: false, album: 0, buttons: [] };
+  const albumsEl = panel.querySelector('[data-pl="albums"]');
+  const spotifyEl = panel.querySelector('[data-pl="spotify"]');
+  const tabs = [...panel.querySelectorAll('[data-pl-tab]')];
+  const views = [...panel.querySelectorAll('[data-pl-view]')];
+  let tab = 'free';
+
+  OFFICIAL_ALBUMS.forEach((a, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pl-album';
+    b.innerHTML = '<span class="pl-album-t"></span><span class="pl-album-s"></span>';
+    b.querySelector('.pl-album-t').textContent = a.title;
+    b.querySelector('.pl-album-s').textContent = a.sub;
+    b.addEventListener('click', () => selectAlbum(i));
+    albumsEl.appendChild(b);
+    spotify.buttons.push(b);
+  });
+
+  function selectAlbum(i) {
+    spotify.album = i;
+    spotify.buttons.forEach((b, k) => b.classList.toggle('is-current', k === i));
+    if (spotify.controller) spotify.controller.loadUri(`spotify:album:${OFFICIAL_ALBUMS[i].id}`);
+  }
+
+  function loadSpotify() {
+    if (spotify.controller || spotify.loading) return;
+    spotify.loading = true;
+    window.onSpotifyIframeApiReady = (IFrameAPI) => {
+      IFrameAPI.createController(spotifyEl, {
+        uri: `spotify:album:${OFFICIAL_ALBUMS[spotify.album].id}`, width: '100%', height: 352,
+      }, (controller) => {
+        spotify.controller = controller;
+        controller.addListener('playback_update', (ev) => {
+          const playing = !!ev.data && !ev.data.isPaused;
+          if (playing && !spotify.playing && st.playing) pause();   // Spotify démarre : la musique de bord se tait
+          spotify.playing = playing;
+        });
+      });
+    };
+    const sc = document.createElement('script');
+    sc.src = 'https://open.spotify.com/embed/iframe-api/v1';
+    sc.async = true;
+    sc.onerror = () => {
+      spotify.loading = false;
+      spotifyEl.textContent = 'Le lecteur Spotify n’a pas pu se charger (connexion ou bloqueur de contenu).';
+    };
+    document.head.appendChild(sc);
+  }
+
+  function setTab(name) {
+    tab = name;
+    tabs.forEach((t) => {
+      const on = t.dataset.plTab === name;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', String(on));
+    });
+    views.forEach((v) => { v.hidden = v.dataset.plView !== name; });
+    // le volume du lecteur Spotify n'est pas pilotable depuis la page (iframe tierce, API sans volume)
+    panel.classList.toggle('is-official', name === 'official');
+    if (name === 'official') { selectAlbum(spotify.album); loadSpotify(); }
+  }
+  tabs.forEach((t) => t.addEventListener('click', () => setTab(t.dataset.plTab)));
+
+  const pauseSpotify = () => { if (spotify.controller && spotify.playing) spotify.controller.pause(); };
+
   /** Clavier quand le panneau est ouvert. Renvoie true si la touche est consommée. */
   function handleKey(e) {
     if (!st.open) return false;
+    if (tab === 'official' && e.code !== 'Escape') return false;
     switch (e.code) {
       case 'Escape': setOpen(false); return true;
       case 'ArrowDown':
@@ -237,6 +310,7 @@ export function createMusic({ panel, chip, onOpenChange }) {
   function duck(on) {
     if (st.ducked === on) return;
     st.ducked = on;
+    if (on) pauseSpotify();
     if (on) fadeTo(0, FADE_OUT, () => audio.pause());
     else if (st.playing) startAudio();
     render();

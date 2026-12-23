@@ -18,3 +18,14 @@ export const OST = [
   { src: '/audio/ost/treasure.mp3', title: 'Treasure Hunter', author: 'Bo Jingles', license: 'CC0', mood: 'Île mystérieuse' },
   { src: '/audio/ost/tune.mp3', title: 'Pirate Game Tune', author: 'joaquinton', license: 'CC0', mood: 'Taverne' },
 ];
+
+/*
+ * Albums officiels de la bande originale, lus via le lecteur intégré de Spotify
+ * (la musique est diffusée par Spotify : rien n'est hébergé sur le site).
+ * Pour en ajouter un : l'identifiant est la fin de l'URL open.spotify.com/album/<id>.
+ */
+export const OFFICIAL_ALBUMS = [
+  { id: '3e3bVLPrES1o1X0rN4Oiyu', title: 'Music Material', sub: 'La toute première OST · East Blue' },
+  { id: '0DyIQWyWWthQ3f9xRP1hXa', title: 'Wanokuni', sub: 'Le pays des samouraïs' },
+  { id: '5TJfNiOc6SOovMzR3rsOga', title: 'Egghead', sub: "L'île du futur" },
+];

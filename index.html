@@ -148,8 +148,19 @@
         </label>
       </div>
     </div>
-    <ol data-pl="list" class="pl-list"></ol>
-    <p class="pl-foot"><kbd>↑</kbd><kbd>↓</kbd> choisir · <kbd>Entrée</kbd> jouer · <kbd>Espace</kbd> pause · <kbd>S</kbd> fermer<br />Musiques libres de droits — <a href="https://opengameart.org" target="_blank" rel="noopener">OpenGameArt.org</a> (CC0 / CC-BY)</p>
+    <div class="pl-tabs" role="tablist">
+      <button data-pl-tab="free" class="pl-tab is-active" type="button" role="tab" aria-selected="true">Musiques de bord</button>
+      <button data-pl-tab="official" class="pl-tab" type="button" role="tab" aria-selected="false">OST officielles</button>
+    </div>
+    <div data-pl-view="free" class="pl-view">
+      <ol data-pl="list" class="pl-list"></ol>
+      <p class="pl-foot"><kbd>↑</kbd><kbd>↓</kbd> choisir · <kbd>Entrée</kbd> jouer · <kbd>Espace</kbd> pause · <kbd>S</kbd> fermer<br />Musiques libres de droits — <a href="https://opengameart.org" target="_blank" rel="noopener">OpenGameArt.org</a> (CC0 / CC-BY)</p>
+    </div>
+    <div data-pl-view="official" class="pl-view" hidden>
+      <div data-pl="albums" class="pl-albums"></div>
+      <div class="pl-spotify"><div data-pl="spotify"></div></div>
+      <p class="pl-foot">Bande originale officielle de l’anime, diffusée par Spotify : rien n’est hébergé sur le site. Sans compte Spotify connecté, seuls des extraits de 30 s sont lus. Le volume se règle sur votre appareil : Spotify ne permet pas de le piloter depuis la page.</p>
+    </div>
   </section>
 
   <!-- Cinéma des Édits -->
