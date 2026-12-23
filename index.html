@@ -49,6 +49,9 @@
       <span class="brand-text"><strong>LE MUSÉE</strong><small>DES GRANDS LIGNES</small></span>
     </div>
     <div class="hud-actions">
+      <button id="hunt-chip" class="pill pill-hunt" type="button" title="Chasse aux primes : retrouvez les dix avis de recherche de l'équipage, cachés dans le musée et sur la plage">
+        <span class="pill-hunt-icon" aria-hidden="true">฿</span><span id="hunt-label">Primes 0 / 10</span>
+      </button>
       <button id="music-chip" class="pill pill-music" type="button" aria-pressed="false" aria-controls="playlist" title="Playlist de bord (raccourci : S, ou M en exploration)">
         <span class="pl-eq pl-eq-chip" aria-hidden="true"><i></i><i></i><i></i></span><span data-pl="chip-label" class="pill-music-label">Musique</span>
       </button>
@@ -73,6 +76,10 @@
     <button id="seat-btn" class="cap-seat cap-reveal" type="button" hidden>
       <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 4.5v15l14-7.5z" fill="currentColor"/></svg>
       <span id="seat-label">S'asseoir — lancer la séance</span>
+    </button>
+    <button id="burst-btn" class="cap-seat cap-travel cap-reveal" type="button" hidden>
+      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 15c3 0 4-3 7-3s4 3 7 3 3-1 4-2M6 9l3-5 2 4 3-3 1 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Coup de Burst !</span>
     </button>
     <button id="travel-btn" class="cap-seat cap-travel cap-reveal" type="button" hidden>
       <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20V6.5L12 3l8 3.5V20M9 20v-6h6v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>

@@ -13,6 +13,7 @@ import { CINEMA_VIDEOS } from './cinemaList.js';
 import { BOOKS } from './booksList.js';
 import { createMusic } from './music.js';
 import { createEyecatch } from './eyecatch.js';
+import { createHunt } from './hunt.js';
 
 /* ------------------------------------------------------------------ */
 /*  DOM                                                                */
@@ -394,6 +395,7 @@ function showCaption(idx, animate = true) {
   $('#seat-label').textContent = 'S’asseoir — lancer la séance';
   captionEl.classList.remove('is-outside');
   travelBtn.hidden = idx !== 5;
+  burstBtn.hidden = true;
   travelLabel.textContent = 'Sortir sur la plage';
   revealCaption(animate);
 }
@@ -439,12 +441,12 @@ const ndc = new THREE.Vector2();
 let hovered = null;
 
 function pickAt(nx, ny) {
-  const list = state.world === 'beach' ? beach?.interactives : museum?.interactives;
+  const list = ext() ? ext().interactives : museum?.interactives;
   if (!list) return null;
   ndc.set(nx, ny);
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(list, false);
-  const maxDist = state.world === 'beach' ? 140 : 27;
+  const maxDist = ext() ? (ext().pickDist ?? 140) : 27;
   if (hits.length && hits[0].distance < maxDist) return hits[0].object;
   return null;
 }
@@ -466,6 +468,9 @@ function examineHint(ex) {
   if (ex.kind === 'portal') return 'Cliquez pour rentrer au musée';
   if (ex.kind === 'boat') return beach && beach.aboard ? 'Cliquez pour regagner la plage' : 'Cliquez pour embarquer';
   if (ex.kind === 'lion') return 'Cliquez pour vous asseoir sur le lion';
+  if (ex.kind === 'bounty') return 'Cliquez pour récupérer l’avis de recherche';
+  if (ex.kind === 'secret') return 'Cliquez pour entrer dans la salle secrète';
+  if (ex.kind === 'treasure') return 'Cliquez pour ouvrir le coffre';
   return 'Cliquez pour examiner';
 }
 
@@ -568,7 +573,7 @@ const walkTmp = { fwd: new THREE.Vector3(), right: new THREE.Vector3(), wish: ne
 let bobT = 0;
 
 function blocked(x, z) {
-  if (state.world === 'beach') return beach.blocked(x, z);
+  if (ext()) return ext().blocked(x, z);
   const R = 0.36;
   if (Math.abs(x) > 8.55) return true;
   if (z > 12.55) return true;
@@ -657,6 +662,14 @@ function returnToTour() {
     else flyToBeachView();
     return;
   }
+  if (state.world === 'vault') {
+    camera.fov = 50; camera.updateProjectionMatrix();
+    camera.position.copy(vault.view.pos);
+    tour.look.copy(vault.view.look);
+    updateTourCamera();
+    showVaultCaption(true);
+    return;
+  }
   camera.fov = 50; camera.updateProjectionMatrix();
   camera.position.y = 1.72;
   const dir = new THREE.Vector3();
@@ -674,7 +687,7 @@ function returnToTour() {
 
 let walkGround = 0;
 function groundAt(x, z) {
-  return state.world === 'beach' ? beach.groundHeight(x, z) : 0;
+  return ext() ? ext().groundHeight(x, z) : 0;
 }
 function museumExitReached(x, z) {
   return x < -8.2 && Math.abs(z - (LAYOUT.hallZ(5) + EXIT.dz)) < EXIT.w / 2 - 0.2;
@@ -716,7 +729,7 @@ function updateWalk(dt) {
 
   // franchir une porte en marchant fait changer de monde
   if (state.world === 'museum' && museumExitReached(nx, nz)) travel('beach');
-  else if (state.world === 'beach' && beach.atPortal(nx, nz)) travel('museum');
+  else if (ext() && ext().atPortal(nx, nz)) travel('museum');
 }
 
 /* ------------------------------------------------------------------ */
@@ -1094,6 +1107,9 @@ readerStage.addEventListener('pointercancel', () => { readerDrag = null; });
  * seuls la scène rendue, l'exposition et le bloom changent.
  */
 let beach = null;
+let vault = null;
+/** le monde extérieur courant (plage, salle secrète), ou null dans le musée */
+const ext = () => (state.world === 'beach' ? beach : state.world === 'vault' ? vault : null);
 let traveling = false;
 let worldCovered = false;   // l'eyecatch couvre tout l'écran : inutile de dessiner la 3D
 let beachModule = null;
@@ -1104,16 +1120,17 @@ const MUSEUM_LOOK = { exposure: 1.06, bloom: { strength: 0.34, threshold: 0.86 }
 
 function applyWorld(to) {
   state.world = to;
-  const look = to === 'beach' ? beach : MUSEUM_LOOK;
-  renderPass.scene = to === 'beach' ? beach.scene : scene;
+  const w = ext();
+  const look = w || MUSEUM_LOOK;
+  renderPass.scene = w ? w.scene : scene;
   renderer.toneMappingExposure = look.exposure;
   bloomPass.strength = look.bloom.strength;
   bloomPass.threshold = look.bloom.threshold;
   camera.far = look.far;
   camera.updateProjectionMatrix();
   renderer.shadowMap.needsUpdate = true;
-  if (to === 'beach') beach.invalidateShadows();
-  document.body.classList.toggle('is-beach', to === 'beach');
+  if (w) w.invalidateShadows();
+  document.body.classList.toggle('is-beach', !!w);
   syncWallVideos();
 }
 
@@ -1127,6 +1144,7 @@ function showBeachCaption(animate = true) {
   $('#seat-label').textContent = 'Embarquer sur le Sunny';
   captionEl.classList.add('is-outside');
   travelBtn.hidden = false;
+  burstBtn.hidden = true;
   travelLabel.textContent = 'Rentrer au musée';
   revealCaption(animate);
 }
@@ -1175,7 +1193,8 @@ async function travel(to) {
   keys.clear();
   // eyecatch : un membre de l'équipage surgit avec son jingle pendant le changement de monde
   music.duck(true);
-  const ec = eyecatch.play(to === 'beach' ? 'Cap sur la plage du Sunny' : 'Retour au musée');
+  const from = state.world;
+  const ec = eyecatch.play(to === 'beach' ? 'Cap sur la plage du Sunny' : to === 'vault' ? 'La salle du trésor' : 'Retour au musée');
   if (to === 'beach') prefetchBeach().catch(() => {});
   await ec.covered;
   worldCovered = true;
@@ -1187,6 +1206,7 @@ async function travel(to) {
       await ec.settled;
       beach = mod.createBeach(renderer);
       releaseCanvasSources(beach.scene);
+      hunt.place('beach', beach.scene, (m) => beach.addInteractive(m), (s) => (s.spot ? { ...s, ...beach.huntSpots[s.spot] } : s));
     } catch (err) {
       console.error(err);
       showToast('La plage n’a pas pu se charger — réessayez dans un instant.');
@@ -1199,20 +1219,37 @@ async function travel(to) {
     }
   }
 
+  if (to === 'vault' && !vault) {
+    const mod = await import('./world/vault.js');
+    await ec.settled;
+    vault = mod.createVault(renderer);
+    releaseCanvasSources(vault.scene);
+  }
+
   applyWorld(to);
   const walking = state.mode === 'walk';
   camera.fov = walking ? 56 : 50;
   camera.updateProjectionMatrix();
-  if (to === 'beach') {
+  const w = ext();
+  if (w) {
     if (walking) {
-      walkGround = beach.spawn.pos.y;
-      camera.position.set(beach.spawn.pos.x, walkGround + EYE, beach.spawn.pos.z);
-      camera.lookAt(beach.spawn.look);
+      walkGround = w.spawn.pos.y;
+      camera.position.set(w.spawn.pos.x, walkGround + EYE, w.spawn.pos.z);
+      camera.lookAt(w.spawn.look);
     } else {
-      camera.position.copy(beach.view.pos);
-      tour.look.copy(beach.view.look);
+      camera.position.copy(w.view.pos);
+      tour.look.copy(w.view.look);
       updateTourCamera();
     }
+  } else if (from === 'vault') {
+    // retour par la porte secrète de la salle I
+    walkGround = 0;
+    camera.position.set(SECRET.x, EYE, SECRET.z - 3.2);
+    const look = new THREE.Vector3(0, 2.0, SECRET.z - 14);
+    if (walking) camera.lookAt(look);
+    else { tour.look.copy(look); updateTourCamera(); }
+    state.room = 0;
+    updateChrome(0);
   } else {
     const doorZ = LAYOUT.hallZ(5) + EXIT.dz;
     walkGround = 0;
@@ -1234,13 +1271,30 @@ async function travel(to) {
   traveling = false;
   if (state.mode === 'tour') {
     if (to === 'beach') showBeachCaption(true);
-    else showCaption(5, true);
+    else if (to === 'vault') showVaultCaption(true);
+    else showCaption(from === 'vault' ? 0 : 5, true);
   }
 }
 
+function showVaultCaption(animate = true) {
+  $('#cap-num').textContent = 'Salle secrète';
+  $('#cap-title').textContent = 'Le One Piece';
+  $('#cap-sub').textContent = 'Le trésor de Gol D. Roger';
+  $('#cap-text').textContent = "Dix avis de recherche, dix compagnons : l'équipage est au complet. Sous la coupole, le coffre de Roger déborde de lumière. Personne ne sait ce qu'il contient vraiment — et c'est peut-être mieux ainsi.";
+  $('#cap-hint').textContent = IS_TOUCH ? 'Touchez le coffre.' : 'Touche E pour marcher dans la salle · cliquez sur le coffre.';
+  $('#seat-btn').hidden = true;
+  burstBtn.hidden = true;
+  captionEl.classList.add('is-outside');
+  travelBtn.hidden = false;
+  travelLabel.textContent = 'Retour au musée';
+  revealCaption(animate);
+}
+
+const burstBtn = $('#burst-btn');
+burstBtn.addEventListener('click', () => coupDeBurst());
 travelBtn.addEventListener('click', () => {
   if (state.world === 'beach' && beach.aboard) disembark();
-  else travel(state.world === 'beach' ? 'museum' : 'beach');
+  else travel(state.world === 'museum' ? 'beach' : 'museum');
 });
 
 /* ------------------------------------------------------------------ */
@@ -1406,6 +1460,164 @@ async function perchOff() {
   endCine();
 }
 
+/* ------------------------------------------------------------------ */
+/*  Chasse aux primes et salle secrète                                 */
+/* ------------------------------------------------------------------ */
+/** porte secrète : mur du fond de la salle I, derrière le visiteur qui entre */
+const SECRET = { x: 0, z: LAYOUT.D / 2 - 0.02 };
+const huntChip = $('#hunt-chip');
+const huntLabel = $('#hunt-label');
+const hunt = createHunt(CREW, {
+  onFound(member, n, total) {
+    syncHuntChip();
+    gsap.fromTo(huntChip, { scale: 1.18 }, { scale: 1, duration: 0.6, ease: 'back.out(3)' });
+    if (n >= total) {
+      showToast('Les dix avis de recherche sont réunis ! Une porte secrète s’est ouverte au fond de la salle I.', 6000);
+      openSecretDoor(true);
+    } else {
+      showToast(`Avis de recherche retrouvé : ${member.name} — ${n} / ${total}`, 3200);
+    }
+  },
+});
+function syncHuntChip() {
+  huntLabel.textContent = `Primes ${hunt.count} / ${hunt.total}`;
+  huntChip.classList.toggle('is-done', hunt.complete);
+}
+syncHuntChip();
+huntChip.addEventListener('click', () => {
+  showToast(hunt.complete
+    ? 'L’équipage est au complet : la porte secrète vous attend au fond de la salle I.'
+    : `Dix avis de recherche sont cachés dans le musée et sur la plage. Trouvés : ${hunt.count} / ${hunt.total}.`, 4200);
+});
+
+let secretDoor = null;
+function openSecretDoor(animate) {
+  if (secretDoor || !museum) return;
+  const g = new THREE.Group();
+  const ow = 2.3, oh = 3.6;
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(ow, oh), new THREE.MeshBasicMaterial({ color: 0xffd58a, toneMapped: false }));
+  glow.position.y = oh / 2;
+  g.add(glow);
+  for (const sx of [-1, 1]) {
+    const j = new THREE.Mesh(new THREE.BoxGeometry(0.3, oh + 0.1, 0.3), new THREE.MeshStandardMaterial({ color: 0xc9a25a, metalness: 1, roughness: 0.3 }));
+    j.position.set(sx * (ow / 2 + 0.15), (oh + 0.1) / 2, 0.1);
+    g.add(j);
+  }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.9, 0.34, 0.36), new THREE.MeshStandardMaterial({ color: 0xc9a25a, metalness: 1, roughness: 0.3 }));
+  top.position.set(0, oh + 0.17, 0.1);
+  g.add(top);
+  g.position.set(SECRET.x, 0, SECRET.z);
+  g.rotation.y = Math.PI;
+  scene.add(g);
+  glow.userData.exhibit = { title: 'La salle secrète', sub: 'Le trésor de Gol D. Roger', kind: 'secret' };
+  museum.interactives.push(glow);
+  secretDoor = g;
+  if (animate) gsap.from(g.scale, { y: 0.001, duration: 1.4, ease: 'power3.out' });
+}
+
+function openTreasure() {
+  showToast('Le couvercle résiste… Roger l’a dit : le trésor, il faut aller le chercher soi-même.', 4600);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Coup de Burst : le Sunny bondit par-dessus les vagues              */
+/* ------------------------------------------------------------------ */
+/** Effets sonores synthétisés : grondement, détonation d'air, gerbe d'eau. */
+const sfx = (() => {
+  let ctx = null;
+  const ac = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
+  function noise(c, dur) {
+    const b = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource();
+    src.buffer = b;
+    return src;
+  }
+  function shaped(dur, { type = 'lowpass', f0, f1, q = 0.8, peak = 0.5, attack = 0.02 }) {
+    const c = ac();
+    if (c.state === 'suspended') c.resume();
+    const t = c.currentTime;
+    const n = noise(c, dur);
+    const f = c.createBiquadFilter();
+    f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(f).connect(g).connect(c.destination);
+    n.start(t);
+  }
+  return {
+    charge: () => shaped(1.2, { f0: 60, f1: 420, peak: 0.35, attack: 1.0 }),
+    boom: () => {
+      shaped(1.6, { f0: 900, f1: 50, peak: 0.9, attack: 0.01 });
+      shaped(2.6, { type: 'bandpass', f0: 2400, f1: 300, q: 1.4, peak: 0.25, attack: 0.05 });
+    },
+    splash: () => shaped(1.8, { type: 'bandpass', f0: 1800, f1: 220, q: 0.6, peak: 0.6, attack: 0.02 }),
+  };
+})();
+
+async function coupDeBurst() {
+  if (!beach?.aboard || !startCine()) return;
+  const b = beach.burst;
+  const chase = () => shipPt([-34, 11, 20], cv.a);
+  const target = () => shipPt([6, 3.5, 0], cv.b);
+  // la caméra quitte le pont pour un plan large, côté large
+  await cineTo({ pos: chase, look: target, duration: 1.8 });
+  // 1. le navire se tasse, l'air se comprime dans la poupe
+  b.active = true;
+  sfx.charge();
+  beach.burstPuff(-12.4, 3.4, 0, { color: 0xbfe6ff, size: 2.5, grow: 3, life: 1.2, additive: true });
+  await new Promise((resolve) => trackTween(gsap.to(b, { h: -0.45, pitch: -0.05, duration: 1.1, ease: 'power2.in', onComplete: resolve })));
+  // 2. détonation : le Sunny décolle, la caméra le suit en vol
+  sfx.boom();
+  for (let i = 0; i < 4; i++) beach.burstPuff(-13 - i * 2.2, 3.2, (Math.random() - 0.5) * 2, { size: 5 + i, grow: 9, life: 1.6 + i * 0.2 });
+  beach.burstPuff(-12.6, 3.3, 0, { color: 0xfff2d0, size: 7, grow: 4, life: 0.5, additive: true });
+  const FLIGHT = 3.4, DIST = 62, APEX = 24;
+  const arc = { u: 0 };
+  const flight = new Promise((resolve) => trackTween(gsap.to(arc, {
+    u: 1, duration: FLIGHT, ease: 'none',
+    onUpdate: () => {
+      const u = arc.u;
+      b.dist = DIST * (u * (1.25 - 0.25 * u));     // élan au départ, freinage à la fin
+      b.h = APEX * 4 * u * (1 - u) - 0.45 * (1 - u);
+      b.pitch = 0.2 * (1 - 2 * u);                  // nez levé, puis piqué vers la mer
+    },
+    onComplete: resolve,
+  })));
+  await Promise.all([flight, cineTo({ follow: true, pos: chase, look: target, duration: FLIGHT, ease: 'none' })]);
+  // 3. amerrissage dans une gerbe d'écume
+  sfx.splash();
+  beach.splash();
+  await new Promise((resolve) => trackTween(gsap.timeline({ onComplete: resolve })
+    .to(b, { h: -0.9, pitch: 0.04, duration: 0.25, ease: 'power2.out' })
+    .to(b, { h: 0, pitch: 0, duration: 1.6, ease: 'elastic.out(1, 0.45)' })));
+  await cineTo({ follow: true, pos: chase, look: target, duration: 1.2 });
+  // 4. coupure façon anime : retour au mouillage pendant l'eyecatch
+  music.duck(true);
+  const ec = eyecatch.play('Coup de Burst !');
+  await ec.covered;
+  b.dist = 0; b.h = 0; b.pitch = 0;
+  b.active = false;
+  renderer.shadowMap.needsUpdate = true;
+  aboard.perch = false;
+  const deck = beach.deck;
+  shipPt(deck.view.pos, camera.position);
+  shipPt(deck.view.look, tour.look);
+  if (state.mode === 'walk') {
+    aboard.lx = deck.spawn.x; aboard.lz = deck.spawn.z;
+    deckEye(aboard.lx, aboard.lz, camera.position);
+    bowLook(tour.look);
+  }
+  camera.lookAt(tour.look);
+  await ec.reveal();
+  music.duck(false);
+  endCine();
+}
+
 async function tourAboard() {
   if (aboard.perch) { showAboardCaption(true); return; }
   if (!startCine()) return;
@@ -1425,12 +1637,13 @@ function showAboardCaption(animate = true) {
   } else {
     $('#cap-sub').textContent = 'Le pont-pelouse';
     $('#cap-text').textContent = "Bâti par Franky avec le bois de l'Arbre Adam : une pelouse sur le pont, une balançoire, un nid-de-pie rond et, à la proue, le lion-soleil. Ici l'équipage pêche, se dispute, fait la fête — et repart toujours.";
-    $('#cap-hint').textContent = IS_TOUCH ? 'Touchez la tête du lion.' : 'Touche E pour marcher sur le pont · cliquez sur la tête du lion.';
+    $('#cap-hint').textContent = IS_TOUCH ? 'Touchez la tête du lion.' : 'Touche E pour marcher sur le pont · B pour le Coup de Burst · cliquez sur la tête du lion.';
     $('#seat-label').textContent = 'S’asseoir sur le lion';
   }
   $('#seat-btn').hidden = false;
   captionEl.classList.add('is-outside');
   travelBtn.hidden = false;
+  burstBtn.hidden = aboard.perch;
   travelLabel.textContent = 'Retour à la plage';
   revealCaption(animate);
 }
@@ -1687,6 +1900,9 @@ canvas.addEventListener('click', (e) => {
   else if (ex.kind === 'portal') travel('museum');
   else if (ex.kind === 'boat') (beach.aboard ? disembark() : board());
   else if (ex.kind === 'lion') perchOn();
+  else if (ex.kind === 'bounty') hunt.collect(obj, camera, gsap);
+  else if (ex.kind === 'secret') travel('vault');
+  else if (ex.kind === 'treasure') openTreasure();
   else openModal(ex);
 });
 
@@ -1713,6 +1929,9 @@ canvas.addEventListener('mousedown', (e) => {
   }
   if (ex.kind === 'boat') { if (beach.aboard) disembark(); else board(); return; }
   if (ex.kind === 'lion') { perchOn(); return; }
+  if (ex.kind === 'bounty') { hunt.collect(obj, camera, gsap); return; }
+  if (ex.kind === 'secret') { travel('vault'); return; }
+  if (ex.kind === 'treasure') { openTreasure(); return; }
   resumeWalkOnClose = true;
   openModal(ex);
   controls.unlock();
@@ -1764,6 +1983,11 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyE') { e.preventDefault(); standUp(); return; }
     if (e.code === 'ArrowRight') { e.preventDefault(); changeEdit(1); return; }
     if (e.code === 'ArrowLeft') { e.preventDefault(); changeEdit(-1); return; }
+    return;
+  }
+  if ((e.key === 'b' || e.key === 'B') && !e.repeat && state.world === 'beach' && beach.aboard && !aboard.perch) {
+    e.preventDefault();
+    coupDeBurst();
     return;
   }
   if (e.code === 'KeyE' && !e.repeat && !state.modalOpen && state.started) {
@@ -1870,8 +2094,10 @@ function frame() {
   if (wallCheckT > 0.25) { wallCheckT = 0; syncWallVideos(); }
 
   // le monde bouge d'abord (houle du navire), la caméra s'y cale ensuite
-  if (state.world === 'beach') beach.tick(dt, t);
+  if (state.world === 'beach') { beach.tick(dt, t); music.setAmbience(beach.ambience); }
+  else if (state.world === 'vault') vault.tick(dt, t);
   else if (museum) museum.tick(dt, t);
+  if (state.world !== 'beach') music.setAmbience(null);
 
   if (state.cine) {
     camera.lookAt(tour.look);
@@ -1908,7 +2134,8 @@ function releaseCanvasSources(root) {
       if (!m) continue;
       for (const k of MAP_KEYS) {
         const tx = m[k];
-        if (tx && tx.isCanvasTexture && tx.image instanceof HTMLCanvasElement) textures.add(tx);
+        // keepCanvas : toile redessinée plus tard (image chargée en différé), à ne pas vider
+        if (tx && tx.isCanvasTexture && tx.image instanceof HTMLCanvasElement && !tx.userData.keepCanvas) textures.add(tx);
       }
     }
   });
@@ -1960,6 +2187,8 @@ async function boot() {
   await uiYield();
 
   museum = await buildMuseum(scene, renderer, images);
+  hunt.place('museum', scene, (m) => museum.interactives.push(m));
+  if (hunt.complete) openSecretDoor(false);
   renderer.shadowMap.needsUpdate = true;
   releaseCanvasSources(scene);
   setProgress(94);

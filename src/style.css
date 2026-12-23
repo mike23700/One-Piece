@@ -718,6 +718,9 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
 
 /* ============================= PLAYLIST DE BORD ============================= */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pill-hunt-icon { font-weight: 900; color: var(--gold-hi); }
+.pill-hunt.is-done { border-color: var(--gold-hi); color: var(--gold-hi); }
+@media (max-width: 560px) { .pill-hunt { display: none; } }
 .pill-music-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .pl-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
