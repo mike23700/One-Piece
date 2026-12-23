@@ -402,8 +402,10 @@ function showCaption(idx, animate = true) {
 function revealCaption(animate) {
   syncShipStops();
   syncWorldStops();
-  $('#sail-btn').hidden = !(onShip() && !aboard.perch && !shipStop);   // on hisse les voiles depuis le pont
-  $('#sail-label').textContent = state.world === 'alabasta' ? 'Hisser les voiles vers la plage' : 'Hisser les voiles vers Alabasta';
+  // on hisse les voiles depuis le pont : un bouton par destination
+  const sailOn = onShip() && !aboard.perch && !shipStop;
+  $('#sail-dests').hidden = !sailOn;
+  if (sailOn) for (const b of $('#sail-dests').querySelectorAll('[data-dest]')) b.hidden = b.dataset.dest === state.world;
   const reveals = captionEl.querySelectorAll('.cap-reveal');
   gsap.killTweensOf([captionEl, reveals]);
   if (animate) {
@@ -470,7 +472,7 @@ function examineHint(ex) {
   if (ex.kind === 'book') return 'Cliquez pour ouvrir le livre';
   if (ex.kind === 'exit') return 'Cliquez pour sortir sur la plage';
   if (ex.kind === 'portal') return 'Cliquez pour rentrer au musée';
-  if (ex.kind === 'boat') return onShip() ? (state.world === 'alabasta' ? 'Cliquez pour redescendre sur le quai' : 'Cliquez pour regagner la plage') : 'Cliquez pour embarquer';
+  if (ex.kind === 'boat') return onShip() ? (state.world !== 'beach' ? `Cliquez pour redescendre sur ${dockWord()}` : 'Cliquez pour regagner la plage') : 'Cliquez pour embarquer';
   if (ex.kind === 'lion') return 'Cliquez pour vous asseoir sur le lion';
   if (ex.kind === 'sail') return 'Cliquez pour reprendre la mer';
   if (ex.kind === 'enter') return 'Cliquez pour entrer';
@@ -669,7 +671,7 @@ function returnToTour() {
   state.mode = 'tour';
   state.flying = false;
   keys.clear();
-  if (state.world === 'beach' || state.world === 'alabasta' || state.world === 'palace') {
+  if (shipWorld() || state.world === 'palace') {
     if (onShip()) tourAboard();
     else flyToBeachView();
     return;
@@ -1124,13 +1126,32 @@ let vault = null;
 let alabasta = null;
 let alabastaModule = null;
 const prefetchAlabasta = () => (alabastaModule ||= import('./world/alabasta.js').catch((err) => { alabastaModule = null; throw err; }));
-/** le monde extérieur courant (plage, Alabasta, salle secrète), ou null dans le musée */
+/* Skypiea (chapitre III) : idem */
+let skypiea = null;
+let skypieaModule = null;
+const prefetchSkypiea = () => (skypieaModule ||= import('./world/skypiea.js').catch((err) => { skypieaModule = null; throw err; }));
 let palace = null;
-const ext = () => ({ beach, vault, alabasta, palace }[state.world] ?? null);
-/** le monde dont on peut monter sur le Sunny (plage ou Alabasta) */
-const sh = () => (state.world === 'alabasta' && alabasta ? alabasta : beach);
+/** le monde extérieur courant (plage, Alabasta, palais, Skypiea, salle secrète), ou null dans le musée */
+const ext = () => ({ beach, vault, alabasta, palace, skypiea }[state.world] ?? null);
+/** vrai dans les mondes où le Sunny est amarré (plage, Alabasta, Skypiea) */
+const shipWorld = (w = state.world) => w === 'beach' || w === 'alabasta' || w === 'skypiea';
+/** le monde dont on peut monter sur le Sunny */
+const sh = () => (state.world === 'alabasta' && alabasta ? alabasta : state.world === 'skypiea' && skypiea ? skypiea : beach);
 /** vrai quand on est à bord du Sunny, quel que soit le monde */
-const onShip = () => !!(state.world === 'beach' || state.world === 'alabasta') && !!sh()?.aboard;
+const onShip = () => shipWorld() && !!sh()?.aboard;
+/** les mondes où l'on peut hisser les voiles depuis le pont, et leur libellé */
+const SAIL_DESTS = [['beach', 'La plage'], ['alabasta', 'Alabasta'], ['skypiea', 'Skypiea']];
+/** à quai (Alabasta, Skypiea), on redescend par la passerelle ; libellés propres à chaque monde */
+const dockWord = () => (state.world === 'skypiea' ? 'le ponton' : 'le quai');
+/** légende du monde extérieur courant (hors pont du Sunny) */
+function showWorldCaption(animate = true) {
+  if (onShip()) showAboardCaption(animate);
+  else if (state.world === 'alabasta') showAlabastaCaption(animate);
+  else if (state.world === 'skypiea') showSkypieaCaption(animate);
+  else if (state.world === 'palace') showPalaceCaption(animate);
+  else if (state.world === 'vault') showVaultCaption(animate);
+  else showBeachCaption(animate);
+}
 let traveling = false;
 let worldCovered = false;   // l'eyecatch couvre tout l'écran : inutile de dessiner la 3D
 let beachModule = null;
@@ -1159,7 +1180,7 @@ function showBeachCaption(animate = true) {
   $('#cap-num').textContent = 'Hors les murs';
   $('#cap-title').textContent = 'La plage du Sunny';
   $('#cap-sub').textContent = 'Le monde ouvert · Chapitre I';
-  $('#cap-text').textContent = "Au sortir du musée, le sable chaud et la houle : le Thousand Sunny mouille dans la crique, son lion-soleil tourné vers le large. Ce rivage est le premier pas d'un monde à explorer : à bord, on peut hisser les voiles vers Alabasta.";
+  $('#cap-text').textContent = "Au sortir du musée, le sable chaud et la houle : le Thousand Sunny mouille dans la crique, son lion-soleil tourné vers le large. Ce rivage est le premier pas d'un monde à explorer : à bord, on peut hisser les voiles vers Alabasta ou vers Skypiea, l'île dans le ciel.";
   $('#cap-hint').textContent = IS_TOUCH ? 'La barque, au bord de l’eau, mène au Sunny.' : 'Touche E pour marcher sur la plage · la barque, au bord de l’eau, mène au Sunny.';
   $('#seat-btn').hidden = false;
   $('#seat-label').textContent = 'Embarquer sur le Sunny';
@@ -1237,8 +1258,9 @@ async function travel(to) {
   // franchir une porte (palais) : simple fondu ; changer d'île ou de monde : l'eyecatch
   const ec = (to === 'palace' || from === 'palace')
     ? fadeCover()
-    : eyecatch.play({ beach: 'Cap sur la plage du Sunny', vault: 'La salle du trésor', alabasta: 'Cap sur Alabasta' }[to] ?? 'Retour au musée');
+    : eyecatch.play({ beach: 'Cap sur la plage du Sunny', vault: 'La salle du trésor', alabasta: 'Cap sur Alabasta', skypiea: 'Cap sur Skypiea' }[to] ?? 'Retour au musée');
   if (to === 'alabasta') prefetchAlabasta().catch(() => {});
+  if (to === 'skypiea') prefetchSkypiea().catch(() => {});
   if (to === 'beach') prefetchBeach().catch(() => {});
   await ec.covered;
   worldCovered = true;
@@ -1263,8 +1285,27 @@ async function travel(to) {
     }
   }
 
+  // Skypiea : chargé avant de quitter le pont, pour qu'un échec laisse l'équipage à bord
+  if (to === 'skypiea' && !skypiea) {
+    try {
+      const mod = await prefetchSkypiea();
+      await ec.settled;
+      skypiea = mod.createSkypiea(renderer);
+      releaseCanvasSources(skypiea.scene);
+    } catch (err) {
+      console.error(err);
+      showToast('Skypiea n’a pas pu se charger — réessayez dans un instant.');
+      worldCovered = false;
+      await ec.reveal();
+      music.duck(false);
+      traveling = false;
+      if (state.mode === 'tour') (onShip() ? showAboardCaption(true) : showWorldCaption(true));
+      return;
+    }
+  }
+
   // on hisse les voiles depuis le pont : on arrive à bord, le Sunny a fait la traversée avec nous
-  const sailing = onShip() && (to === 'beach' || to === 'alabasta');
+  const sailing = onShip() && shipWorld(to);
   if (onShip()) {
     sh().setAboard(false);
     if (state.world === 'beach') beach.boat.t = 0;
@@ -1383,6 +1424,7 @@ async function travel(to) {
     else if (to === 'vault') showVaultCaption(true);
     else if (to === 'alabasta') showAlabastaCaption(true);
     else if (to === 'palace') showPalaceCaption(true);
+    else if (to === 'skypiea') showSkypieaCaption(true);
     else showCaption(from === 'vault' ? 0 : 5, true);
   }
 }
@@ -1460,13 +1502,20 @@ function showPalaceCaption(animate = true) {
   revealCaption(animate);
 }
 
-/** la légende du monde extérieur courant */
-function showWorldCaption(animate = true) {
-  if (onShip()) showAboardCaption(animate);
-  else if (state.world === 'alabasta') showAlabastaCaption(animate);
-  else if (state.world === 'palace') showPalaceCaption(animate);
-  else if (state.world === 'vault') showVaultCaption(animate);
-  else showBeachCaption(animate);
+function showSkypieaCaption(animate = true) {
+  const st = worldStop && skypiea.stops.find((s) => s.key === worldStop);
+  $('#cap-num').textContent = st ? 'Skypiea' : 'Hors les murs';
+  $('#cap-title').textContent = st ? st.label : 'Skypiea';
+  $('#cap-sub').textContent = st ? st.sub : 'L’île céleste · Chapitre III';
+  $('#cap-text').textContent = st ? st.text : "À dix mille mètres, la mer est un nuage. Le Sunny s'est amarré au ponton d'Angel Beach ; au-delà de la plage, l'île de terre d'Upper Yard porte sa jungle géante, les ruines de Shandora et le Giant Jack, qui monte jusqu'à la Cloche d'or.";
+  $('#cap-hint').textContent = IS_TOUCH ? 'Touchez la conque, les ruines, le Giant Jack, la cloche ou la passerelle du Sunny.' : 'Touche E pour marcher sur le nuage · cliquez sur la conque, Shandora, le Giant Jack, la Cloche d’or ou la passerelle.';
+  $('#seat-label').textContent = 'Monter à bord du Sunny';
+  $('#seat-btn').hidden = false;
+  burstBtn.hidden = true;
+  captionEl.classList.add('is-outside');
+  travelBtn.hidden = false;
+  travelLabel.textContent = 'Reprendre la mer vers la plage';
+  revealCaption(animate);
 }
 
 function showVaultCaption(animate = true) {
@@ -1483,12 +1532,24 @@ function showVaultCaption(animate = true) {
   revealCaption(animate);
 }
 
-$('#sail-btn').addEventListener('click', () => travel(state.world === 'alabasta' ? 'beach' : 'alabasta'));
+{
+  // destinations depuis le pont : un bouton par monde, celui où l'on est reste caché
+  const dests = $('#sail-dests');
+  for (const [key, label] of SAIL_DESTS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cap-stop';
+    b.dataset.dest = key;
+    b.textContent = label;
+    b.addEventListener('click', () => travel(key));
+    dests.appendChild(b);
+  }
+}
 const burstBtn = $('#burst-btn');
 burstBtn.addEventListener('click', () => coupDeBurst());
 travelBtn.addEventListener('click', () => {
   if (onShip()) disembark();
-  else if (state.world === 'alabasta') travel('beach');
+  else if (state.world === 'alabasta' || state.world === 'skypiea') travel('beach');
   else if (state.world === 'palace') travel('alabasta');
   else travel(state.world === 'museum' ? 'beach' : 'museum');
 });
@@ -1535,7 +1596,7 @@ function cineTo({ pos, look, lookFrom = null, duration, ease = 'power2.inOut', f
 }
 
 function startCine() {
-  if (state.cine || traveling || (state.world !== 'beach' && state.world !== 'alabasta')) return false;
+  if (state.cine || traveling || !shipWorld()) return false;
   if (state.modalOpen) closeModal(true);
   if (music.isOpen) music.close();
   if (activeFlight) gsap.killTweensOf(activeFlight);
@@ -1870,7 +1931,7 @@ function showAboardCaption(animate = true) {
   captionEl.classList.add('is-outside');
   travelBtn.hidden = false;
   burstBtn.hidden = aboard.perch || state.world !== 'beach';   // à quai, le Sunny ne bondit pas au milieu de la ville
-  travelLabel.textContent = state.world === 'alabasta' ? 'Redescendre sur le quai' : 'Retour à la plage';
+  travelLabel.textContent = state.world !== 'beach' ? `Redescendre sur ${dockWord()}` : 'Retour à la plage';
   revealCaption(animate);
 }
 
@@ -2048,7 +2109,7 @@ function showShipRoomCaption(animate = true) {
   burstBtn.hidden = true;
   captionEl.classList.add('is-outside');
   travelBtn.hidden = false;
-  travelLabel.textContent = state.world === 'alabasta' ? 'Redescendre sur le quai' : 'Retour à la plage';
+  travelLabel.textContent = state.world !== 'beach' ? `Redescendre sur ${dockWord()}` : 'Retour à la plage';
   revealCaption(animate);
 }
 
@@ -2213,7 +2274,7 @@ $('#modal-close').addEventListener('click', () => closeModal());
 modalEl.addEventListener('pointerdown', (e) => { if (e.target === modalEl) closeModal(); });
 
 $('#seat-btn').addEventListener('click', () => {
-  if (state.world !== 'beach' && state.world !== 'alabasta') { sitDown(0); return; }
+  if (!shipWorld()) { sitDown(0); return; }
   if (!sh().aboard) board();
   else if (aboard.perch) perchOff();
   else perchOn();
@@ -2474,6 +2535,7 @@ function frame() {
   if (state.world === 'beach') { beach.tick(dt, t); music.setAmbience(beach.ambience); }
   else if (state.world === 'vault') vault.tick(dt, t);
   else if (state.world === 'alabasta') alabasta.tick(dt, t);
+  else if (state.world === 'skypiea') skypiea.tick(dt, t);
   else if (museum) museum.tick(dt, t);
   if (state.world !== 'beach') music.setAmbience(null);
 

@@ -929,3 +929,11 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
   transition: all 0.35s var(--ease);
 }
 .cap-stop:hover { background: linear-gradient(180deg, #ecd29a, #c39a4f); color: #1b1309; border-color: #f6e3b8; }
+/* Destinations du Sunny (depuis le pont) */
+.cap-sail { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(201, 164, 92, 0.18); }
+.cap-sail-label {
+  flex-basis: 100%; margin: 0 0 2px;
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--serif); font-weight: 600; font-size: 8.5px; letter-spacing: 0.24em; text-transform: uppercase;
+  color: rgba(201, 164, 92, 0.86);
+}
