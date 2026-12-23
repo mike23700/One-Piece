@@ -651,6 +651,8 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
   -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 9%, #000 22%);
           mask-image: radial-gradient(circle at 50% 50%, transparent 0 9%, #000 22%);
 }
+.ec-lines { animation: ec-spin 26s linear infinite; will-change: transform; }
+@keyframes ec-spin { to { transform: rotate(360deg); } }
 .ec-dots {
   position: absolute; inset: 0; opacity: 0.22; mix-blend-mode: multiply;
   background-image: radial-gradient(circle, #000 1.2px, transparent 1.5px);

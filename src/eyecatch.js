@@ -163,7 +163,7 @@ export function createEyecatch(root, crew) {
     root.style.visibility = 'visible';
     gsap.set(root, { opacity: 1 });
     gsap.set(el.bg, { clipPath: 'polygon(0% 0%, 0% 0%, -30% 100%, -30% 100%)' });
-    gsap.set(el.lines, { opacity: 0, rotate: 0, scale: 1.2 });
+    gsap.set(el.lines, { opacity: 0 });
     gsap.set(el.band, { xPercent: -120 });
     gsap.set(el.poster, { y: -window.innerHeight, rotate: -18, scale: 1.25 });
     gsap.set(el.logo, { scale: 0.4, opacity: 0 });
@@ -172,15 +172,19 @@ export function createEyecatch(root, crew) {
     playJingle(style);
     const t0 = performance.now();
 
+    // « settled » : toute l'entrée est jouée, l'écran ne bouge plus que par des animations CSS
+    // (lignes, affiche) qui tournent sur le compositeur, même si le fil principal est occupé.
+    let settle;
+    const settled = new Promise((r) => { settle = r; });
     const tl = gsap.timeline();
     tl.to(el.bg, { clipPath: 'polygon(0% 0%, 130% 0%, 100% 100%, -30% 100%)', duration: 0.42, ease: 'power3.in' })
       .to(el.lines, { opacity: 1, duration: 0.25 }, '-=0.1')
-      .to(el.lines, { rotate: 25, duration: 3.2, ease: 'none' }, '<')
+      .to({}, { duration: 0.0001 }, '<')
       .to(el.band, { xPercent: 0, duration: 0.38, ease: 'power3.out' }, '<0.05')
       .to(el.poster, { y: 0, rotate: -4, scale: 1, duration: 0.55, ease: 'back.out(1.6)' }, '<0.08')
       .to(el.logo, { scale: 1, opacity: 1, duration: 0.5, ease: 'back.out(2.2)' }, '<0.25')
       .to(el.caption, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, '<0.15')
-      .to(el.poster, { rotate: -2.5, duration: 2.2, ease: 'sine.inOut' }, '>');
+      .call(() => settle());
 
     const covered = new Promise((resolve) => gsap.delayedCall(0.45, resolve));
 
@@ -201,7 +205,7 @@ export function createEyecatch(root, crew) {
       gsap.set([el.band, el.logo, el.caption], { opacity: 1 });
     }
 
-    return { covered, reveal, who };
+    return { covered, settled, reveal, who };
   }
 
   return { play };

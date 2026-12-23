@@ -413,6 +413,7 @@ function hideCaption() {
   gsap.to(captionEl, { opacity: 0, y: 10, duration: 0.28, ease: 'power2.in' });
 }
 function updateChrome(idx) {
+  if (idx === 5) prefetchBeach().catch(() => {});
   navEl.querySelectorAll('.room-link').forEach((b, k) => b.classList.toggle('is-active', k === idx));
   $('#pager-label').textContent = `0${idx + 1} / 0${ROOMS.length}`;
 }
@@ -1094,6 +1095,10 @@ readerStage.addEventListener('pointercancel', () => { readerDrag = null; });
  */
 let beach = null;
 let traveling = false;
+let worldCovered = false;   // l'eyecatch couvre tout l'écran : inutile de dessiner la 3D
+let beachModule = null;
+/** télécharge le code de la plage à l'avance (réseau seulement, aucun calcul) */
+const prefetchBeach = () => (beachModule ||= import('./world/beach.js').catch((err) => { beachModule = null; throw err; }));
 const eyecatch = createEyecatch($('#eyecatch'), CREW);
 const MUSEUM_LOOK = { exposure: 1.06, bloom: { strength: 0.34, threshold: 0.86 }, far: 340 };
 
@@ -1171,16 +1176,21 @@ async function travel(to) {
   // eyecatch : un membre de l'équipage surgit avec son jingle pendant le changement de monde
   music.duck(true);
   const ec = eyecatch.play(to === 'beach' ? 'Cap sur la plage du Sunny' : 'Retour au musée');
+  if (to === 'beach') prefetchBeach().catch(() => {});
   await ec.covered;
+  worldCovered = true;
 
   if (to === 'beach' && !beach) {
     try {
-      const mod = await import('./world/beach.js');
+      const mod = await prefetchBeach();
+      // construire seulement une fois l'affiche posée : le travail ne fige aucune animation en cours
+      await ec.settled;
       beach = mod.createBeach(renderer);
       releaseCanvasSources(beach.scene);
     } catch (err) {
       console.error(err);
       showToast('La plage n’a pas pu se charger — réessayez dans un instant.');
+      worldCovered = false;
       await ec.reveal();
       music.duck(false);
       traveling = false;
@@ -1214,8 +1224,10 @@ async function travel(to) {
     updateChrome(5);
   }
   // compiler les shaders du monde d'arrivée pendant que l'écran est couvert
-  renderer.compile(renderPass.scene, camera);
+  await ec.settled;
+  await renderer.compileAsync(renderPass.scene, camera);
   composer.render();
+  worldCovered = false;
 
   await ec.reveal();
   music.duck(false);
@@ -1812,7 +1824,7 @@ window.addEventListener('resize', () => {
  */
 const perf = { acc: 0, frames: 0, good: 0, cooldown: 3 };
 function adaptResolution(rawDt) {
-  if (document.hidden || rawDt > 0.25) return;  // onglet repris / saccade isolée : mesure non représentative
+  if (document.hidden || worldCovered || rawDt > 0.25) return;  // onglet repris / saccade isolée : mesure non représentative
   perf.acc += rawDt;
   perf.frames += 1;
   if (perf.acc < 2) return;
@@ -1876,7 +1888,7 @@ function frame() {
   }
   updateHover();
   finalPass.uniforms.uTime.value = t;
-  composer.render();
+  if (!worldCovered) composer.render();
 }
 
 /* ------------------------------------------------------------------ */
