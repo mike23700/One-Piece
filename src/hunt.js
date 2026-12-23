@@ -155,8 +155,22 @@ export function createHunt(crew, { onFound } = {}) {
     onFound?.(member, found.size, total);
   }
 
+  /** code de triche : toutes les affiches d'un coup (celles déjà posées s'effacent) */
+  function unlockAll() {
+    for (const m of members) found.add(m.id);
+    try { localStorage.setItem(STORE, JSON.stringify([...found])); } catch { /* stockage indisponible */ }
+    for (const mesh of posters.values()) {
+      mesh.userData.exhibit = null;
+      mesh.parent?.remove(mesh);
+      mesh.material.map?.dispose();
+      mesh.material.dispose();
+    }
+    posters.clear();
+  }
+
   return {
     total,
+    unlockAll,
     get count() { return found.size; },
     get complete() { return found.size >= total; },
     has: (id) => found.has(id),

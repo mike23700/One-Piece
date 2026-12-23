@@ -2297,7 +2297,24 @@ canvas.addEventListener('mousedown', (e) => {
   controls.unlock();
 });
 
+/* code de triche, façon GTA : taper JOYBOY n'importe quand réunit les dix avis de recherche */
+const CHEAT = 'JOYBOY';
+let cheatBuf = '';
+function readCheat(e) {
+  if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+  cheatBuf = (cheatBuf + e.key.toUpperCase()).slice(-CHEAT.length);
+  if (cheatBuf !== CHEAT || !state.started) return;
+  cheatBuf = '';
+  if (hunt.complete) { showToast('JOYBOY — l’équipage est déjà au complet.', 3000); return; }
+  hunt.unlockAll();
+  syncHuntChip();
+  gsap.fromTo(huntChip, { scale: 1.3 }, { scale: 1, duration: 0.8, ease: 'back.out(3)' });
+  openSecretDoor(true);
+  showToast('Code JOYBOY activé : les dix avis de recherche sont à vous ! La porte secrète s’est ouverte au fond de la salle I.', 6000);
+}
+
 window.addEventListener('keydown', (e) => {
+  readCheat(e);
   if (state.cine) {
     // pendant une traversée : Espace ou Échap accélère la séquence, le reste est ignoré
     if (e.code === 'Space' || e.code === 'Escape') {
@@ -2345,7 +2362,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'ArrowLeft') { e.preventDefault(); changeEdit(-1); return; }
     return;
   }
-  if ((e.key === 'b' || e.key === 'B') && !e.repeat && state.world === 'beach' && beach.aboard && !aboard.perch) {
+  if ((e.key === 'b' || e.key === 'B') && !e.repeat && state.world === 'beach' && beach.aboard && !aboard.perch && !cheatBuf.endsWith('JOYB')) {
     e.preventDefault();
     coupDeBurst();
     return;
