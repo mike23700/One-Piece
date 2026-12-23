@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   MAT, WALL_PALETTE, makeCanvas, canvasTexture, setAnisotropy,
   makeWallTexture, makePlasterTexture, makeFloorTexture, makeCarpetTexture,
@@ -139,6 +140,107 @@ function makeSconce(scene, glowTex, x, z, side) {
   sp.scale.set(1.9, 2.6, 1);
   sp.position.set(x - side * 0.12, 3.25, z);
   scene.add(sp);
+}
+
+
+/* ================= FUSION DES OBJETS FIXES ================= */
+/*
+ * Le musée compte des centaines de petits meshes immobiles (cadres, moulures,
+ * colonnes, verrières, plaques de bronze...) qui partagent une poignée de
+ * matériaux. Chacun coûtait un appel de dessin. On les regroupe ici, salle par
+ * salle (pour que le frustum culling garde son effet), par matériau et par
+ * réglage d'ombre : même aspect, beaucoup moins d'appels.
+ *
+ * Restent à part : tout ce qui est cliquable (raycast), animé, vidéo, transparent
+ * ou additif (ordre de tri), les matériaux multiples et les objets qui ont des enfants.
+ */
+function materialKey(m) {
+  // matériaux sans texture créés à l'identique (lentilles, appliques, tiges...) : même clé
+  for (const k in m) {
+    const v = m[k];
+    if (v && v.isTexture) return m.uuid;
+  }
+  const json = m.toJSON();
+  delete json.uuid;
+  delete json.name;
+  delete json.metadata;
+  return JSON.stringify(json);
+}
+
+function mergeStaticMeshes(scene, keep) {
+  scene.updateMatrixWorld(true);
+  const groups = new Map();
+  const matKeys = new Map();
+  const tmpBox = new THREE.Box3();
+  const center = new THREE.Vector3();
+
+  scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || keep.has(o)) return;
+    if (o.children.length || !o.visible || o.renderOrder !== 0 || o.userData.exhibit) return;
+    const m = o.material;
+    if (!m || Array.isArray(m) || m.transparent || !m.depthWrite || m.blending !== THREE.NormalBlending) return;
+    if (m.map && m.map.isVideoTexture) return;
+    const geo = o.geometry;
+    if (Object.keys(geo.morphAttributes).length || geo.drawRange.start !== 0 || geo.drawRange.count !== Infinity) return;
+    if (o.matrixWorld.determinant() <= 0) return;
+
+    if (!matKeys.has(m)) matKeys.set(m, materialKey(m));
+    const attrs = Object.keys(geo.attributes).sort();
+    if (attrs.some((a) => geo.attributes[a].isInterleavedBufferAttribute)) return;
+
+    // salle d'appartenance : d'après le centre de l'objet dans le monde
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    tmpBox.copy(geo.boundingBox).applyMatrix4(o.matrixWorld).getCenter(center);
+    const room = THREE.MathUtils.clamp(Math.round(-center.z / LAYOUT.PITCH), 0, LAYOUT.HALLS - 1);
+
+    const key = [room, matKeys.get(m), o.castShadow, o.receiveShadow, o.frustumCulled,
+      attrs.map((a) => `${a}${geo.attributes[a].itemSize}`).join(',')].join('|');
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { material: m, cast: o.castShadow, receive: o.receiveShadow, culled: o.frustumCulled, meshes: [] }));
+    g.meshes.push(o);
+  });
+
+  let merged = 0;
+  for (const g of groups.values()) {
+    if (g.meshes.length < 2) continue;
+    const geos = g.meshes.map((o) => {
+      const geo = o.geometry.clone();
+      geo.applyMatrix4(o.matrixWorld);
+      geo.clearGroups();
+      if (!geo.index) {
+        // ExtrudeGeometry, Icosahedron... : un index séquentiel pour fusionner avec les géométries indexées
+        const n = geo.attributes.position.count;
+        const idx = new Array(n);
+        for (let k = 0; k < n; k++) idx[k] = k;
+        geo.setIndex(idx);
+      }
+      return geo;
+    });
+    const geo = mergeGeometries(geos, false);
+    geos.forEach((gg) => gg.dispose());
+    if (!geo) continue;
+    const mesh = new THREE.Mesh(geo, g.material);
+    mesh.castShadow = g.cast;
+    mesh.receiveShadow = g.receive;
+    mesh.frustumCulled = g.culled;
+    mesh.matrixAutoUpdate = false;
+    mesh.name = 'fusion';
+    scene.add(mesh);
+    for (const o of g.meshes) o.removeFromParent();
+    merged += g.meshes.length;
+  }
+
+  // groupes vidés par la fusion
+  const empties = [];
+  scene.traverse((o) => { if (o.isGroup && o.children.length === 0) empties.push(o); });
+  for (let o of empties) {
+    while (o && o.isGroup && o.children.length === 0 && o.parent) {
+      const p = o.parent;
+      o.removeFromParent();
+      o = p;
+    }
+  }
+  return merged;
 }
 
 export async function buildMuseum(scene, renderer, images) {
@@ -1294,6 +1396,9 @@ export async function buildMuseum(scene, renderer, images) {
     }
     dustGeo.attributes.position.needsUpdate = true;
   };
+
+  /* ================= FUSION ================= */
+  mergeStaticMeshes(scene, new Set([...interactives, animated.gem, animated.ring1, animated.ring2]));
 
   return { interactives, videos, cinema, colliders, tick, heroSpot, tSpot };
 }
