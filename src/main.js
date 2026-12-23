@@ -1573,12 +1573,13 @@ async function coupDeBurst() {
   // 1. le navire se tasse, l'air se comprime dans la poupe
   b.active = true;
   sfx.charge();
-  beach.burstPuff(-12.4, 3.4, 0, { color: 0xbfe6ff, size: 2.5, grow: 3, life: 1.2, additive: true });
+  const stern = -beach.shipLength / 2;
+  beach.burstPuff(stern - 0.4, 3.4, 0, { color: 0xbfe6ff, size: 2.5, grow: 3, life: 1.2, additive: true });
   await new Promise((resolve) => trackTween(gsap.to(b, { h: -0.45, pitch: -0.05, duration: 1.1, ease: 'power2.in', onComplete: resolve })));
   // 2. détonation : le Sunny décolle, la caméra le suit en vol
   sfx.boom();
-  for (let i = 0; i < 4; i++) beach.burstPuff(-13 - i * 2.2, 3.2, (Math.random() - 0.5) * 2, { size: 5 + i, grow: 9, life: 1.6 + i * 0.2 });
-  beach.burstPuff(-12.6, 3.3, 0, { color: 0xfff2d0, size: 7, grow: 4, life: 0.5, additive: true });
+  for (let i = 0; i < 4; i++) beach.burstPuff(stern - 1 - i * 2.2, 3.2, (Math.random() - 0.5) * 2, { size: 5 + i, grow: 9, life: 1.6 + i * 0.2 });
+  beach.burstPuff(stern - 0.6, 3.3, 0, { color: 0xfff2d0, size: 7, grow: 4, life: 0.5, additive: true });
   const FLIGHT = 3.4, DIST = 62, APEX = 24;
   const arc = { u: 0 };
   const flight = new Promise((resolve) => trackTween(gsap.to(arc, {

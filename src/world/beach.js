@@ -1243,12 +1243,13 @@ export function createBeach(renderer) {
 
     /* ---------- Coup de Burst ---------- */
     burst,
+    shipLength: sunny.length,
     /** souffle d'air à la poupe, ou gerbe d'écume autour de la coque (repère du navire) */
     burstPuff: (x, y, z, opts) => puff(new THREE.Vector3(x, y, z), opts),
     splash: () => {
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * Math.PI * 2;
-        puff(new THREE.Vector3(Math.cos(a) * 11, 0.5, Math.sin(a) * 4.6), { color: 0xf4fbff, size: 4 + Math.random() * 3, grow: 7, life: 1.5 + Math.random() * 0.6, rise: 3.5 });
+        puff(new THREE.Vector3(Math.cos(a) * sunny.length * 0.46, 0.5, Math.sin(a) * 5), { color: 0xf4fbff, size: 4 + Math.random() * 3, grow: 7, life: 1.5 + Math.random() * 0.6, rise: 3.5 });
       }
     },
   };
