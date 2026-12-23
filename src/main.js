@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import gsap from 'gsap';
-import { buildMuseum, LAYOUT } from './museum.js';
+import { buildMuseum, LAYOUT, EXIT } from './museum.js';
 import { ROOMS, ROMAN } from './data.js';
 import { CINEMA_VIDEOS } from './cinemaList.js';
 import { BOOKS } from './booksList.js';
@@ -51,6 +51,9 @@ const readerStage = $('#reader-stage');
 const readerPageEl = $('#reader-page');
 const readerPrevBtn = $('#reader-prev');
 const readerNextBtn = $('#reader-next');
+const travelBtn = $('#travel-btn');
+const travelLabel = $('#travel-label');
+const worldFadeEl = $('#world-fade');
 
 const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
 const EYE = 1.72;
@@ -124,7 +127,8 @@ const rt = new THREE.WebGLRenderTarget(window.innerWidth * DPR, window.innerHeig
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(DPR);
 composer.setSize(window.innerWidth, window.innerHeight);
-composer.addPass(new RenderPass(scene, camera));
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.34, 0.62, 0.86);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
@@ -214,7 +218,7 @@ const VIEWS = [
 ];
 
 const PITCH = LAYOUT.PITCH;
-const state = { mode: 'tour', room: 0, flying: false, started: false, modalOpen: false };
+const state = { mode: 'tour', room: 0, flying: false, started: false, modalOpen: false, world: 'museum' };
 let resumeWalkOnClose = false;
 const tour = { look: new THREE.Vector3(...VIEWS[0].look) };
 const dummy = new THREE.PerspectiveCamera();
@@ -245,7 +249,7 @@ function startWallVideos() {
 function syncWallVideos() {
   if (!museum || !wallVideosLoaded) return;
   const z = camera.position.z;
-  const want = state.started && state.mode !== 'cinema' && !document.hidden
+  const want = state.started && state.world === 'museum' && state.mode !== 'cinema' && !document.hidden
     && z < WALL_ZONE.near && z > WALL_ZONE.far;
   if (want === wallVideosPlaying) return;
   wallVideosPlaying = want;
@@ -288,7 +292,7 @@ function buildCurve(from, to) {
 }
 
 function goToRoom(idx, opts = {}) {
-  if (!state.started || state.mode === 'cinema') return;
+  if (!state.started || state.mode === 'cinema' || state.world !== 'museum' || traveling) return;
   idx = ((idx % ROOMS.length) + ROOMS.length) % ROOMS.length;
   if (idx === 4) startWallVideos();
   if (state.modalOpen) closeModal(true);
@@ -387,6 +391,12 @@ function showCaption(idx, animate = true) {
   $('#cap-text').textContent = r.text;
   $('#cap-hint').textContent = r.hint;
   $('#seat-btn').hidden = idx !== 4;
+  captionEl.classList.remove('is-outside');
+  travelBtn.hidden = idx !== 5;
+  travelLabel.textContent = 'Sortir sur la plage';
+  revealCaption(animate);
+}
+function revealCaption(animate) {
   const reveals = captionEl.querySelectorAll('.cap-reveal');
   gsap.killTweensOf([captionEl, reveals]);
   if (animate) {
@@ -427,11 +437,13 @@ const ndc = new THREE.Vector2();
 let hovered = null;
 
 function pickAt(nx, ny) {
-  if (!museum) return null;
+  const list = state.world === 'beach' ? beach?.interactives : museum?.interactives;
+  if (!list) return null;
   ndc.set(nx, ny);
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(museum.interactives, false);
-  if (hits.length && hits[0].distance < 27) return hits[0].object;
+  const hits = raycaster.intersectObjects(list, false);
+  const maxDist = state.world === 'beach' ? 140 : 27;
+  if (hits.length && hits[0].distance < maxDist) return hits[0].object;
   return null;
 }
 
@@ -448,6 +460,8 @@ function hideTooltip() {
 function examineHint(ex) {
   if (ex.kind === 'seat') return 'Cliquez pour vous asseoir';
   if (ex.kind === 'book') return 'Cliquez pour ouvrir le livre';
+  if (ex.kind === 'exit') return 'Cliquez pour sortir sur la plage';
+  if (ex.kind === 'portal') return 'Cliquez pour rentrer au musée';
   return 'Cliquez pour examiner';
 }
 
@@ -550,6 +564,7 @@ const walkTmp = { fwd: new THREE.Vector3(), right: new THREE.Vector3(), wish: ne
 let bobT = 0;
 
 function blocked(x, z) {
+  if (state.world === 'beach') return beach.blocked(x, z);
   const R = 0.36;
   if (Math.abs(x) > 8.55) return true;
   if (z > 12.55) return true;
@@ -596,7 +611,8 @@ controls.addEventListener('lock', () => {
   if (state.mode !== 'walk') state.mode = 'walk';
   if (music.isOpen) music.close();
   document.body.classList.add('is-walking');
-  camera.position.y = EYE;
+  walkGround = groundAt(camera.position.x, camera.position.z);
+  camera.position.y = walkGround + EYE;
   camera.fov = 56; camera.updateProjectionMatrix();
   hideCaption();
 });
@@ -627,6 +643,7 @@ function returnToTour() {
   state.mode = 'tour';
   state.flying = false;
   keys.clear();
+  if (state.world === 'beach') { flyToBeachView(); return; }
   camera.fov = 50; camera.updateProjectionMatrix();
   camera.position.y = 1.72;
   const dir = new THREE.Vector3();
@@ -642,8 +659,16 @@ function returnToTour() {
   showCaption(idx, true);
 }
 
+let walkGround = 0;
+function groundAt(x, z) {
+  return state.world === 'beach' ? beach.groundHeight(x, z) : 0;
+}
+function museumExitReached(x, z) {
+  return x < -8.2 && Math.abs(z - (LAYOUT.hallZ(5) + EXIT.dz)) < EXIT.w / 2 - 0.2;
+}
+
 function updateWalk(dt) {
-  if (!controls.isLocked) return;
+  if (!controls.isLocked || traveling) return;
   if (!wallVideosLoaded && camera.position.z < -92 && camera.position.z > -122) startWallVideos();
   const k = keys;
   const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
@@ -672,7 +697,12 @@ function updateWalk(dt) {
 
   const moving = walkVel.length();
   bobT += dt * (running ? 11 : 8) * Math.min(1, moving / 4);
-  camera.position.y = EYE + Math.sin(bobT) * 0.018 * Math.min(1, moving / 4);
+  walkGround += (groundAt(nx, nz) - walkGround) * (1 - Math.exp(-12 * dt));
+  camera.position.y = walkGround + EYE + Math.sin(bobT) * 0.018 * Math.min(1, moving / 4);
+
+  // franchir une porte en marchant fait changer de monde
+  if (state.world === 'museum' && museumExitReached(nx, nz)) travel('beach');
+  else if (state.world === 'beach' && beach.atPortal(nx, nz)) travel('museum');
 }
 
 /* ------------------------------------------------------------------ */
@@ -1041,6 +1071,153 @@ readerStage.addEventListener('pointerup', (e) => {
 readerStage.addEventListener('pointercancel', () => { readerDrag = null; });
 
 /* ------------------------------------------------------------------ */
+/*  Mondes : le musée et la plage du Sunny                             */
+/* ------------------------------------------------------------------ */
+/*
+ * La plage est un module à part, chargé (import dynamique) à la première sortie :
+ * le musée ne paie rien tant qu'on n'a pas franchi la porte. Les deux mondes
+ * partagent le renderer, la caméra, les contrôles et la chaîne de post-traitement ;
+ * seuls la scène rendue, l'exposition et le bloom changent.
+ */
+let beach = null;
+let traveling = false;
+const MUSEUM_LOOK = { exposure: 1.06, bloom: { strength: 0.34, threshold: 0.86 }, far: 340 };
+
+function applyWorld(to) {
+  state.world = to;
+  const look = to === 'beach' ? beach : MUSEUM_LOOK;
+  renderPass.scene = to === 'beach' ? beach.scene : scene;
+  renderer.toneMappingExposure = look.exposure;
+  bloomPass.strength = look.bloom.strength;
+  bloomPass.threshold = look.bloom.threshold;
+  camera.far = look.far;
+  camera.updateProjectionMatrix();
+  renderer.shadowMap.needsUpdate = true;
+  if (to === 'beach') beach.invalidateShadows();
+  document.body.classList.toggle('is-beach', to === 'beach');
+  syncWallVideos();
+}
+
+function showBeachCaption(animate = true) {
+  $('#cap-num').textContent = 'Hors les murs';
+  $('#cap-title').textContent = 'La plage du Sunny';
+  $('#cap-sub').textContent = 'Le monde ouvert · Chapitre I';
+  $('#cap-text').textContent = "Au sortir du musée, le sable chaud et la houle : le Thousand Sunny mouille dans la crique, son lion-soleil tourné vers le large. Ce rivage est le premier pas d'un monde à explorer — d'autres îles viendront.";
+  $('#cap-hint').textContent = IS_TOUCH ? 'Touchez le Sunny pour le découvrir.' : 'Touche E pour marcher sur la plage · cliquez sur le Sunny.';
+  $('#seat-btn').hidden = true;
+  captionEl.classList.add('is-outside');
+  travelBtn.hidden = false;
+  travelLabel.textContent = 'Rentrer au musée';
+  revealCaption(animate);
+}
+
+function flyToBeachView() {
+  const token = ++flightToken;
+  const fromPos = camera.position.clone();
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const fromLook = fromPos.clone().addScaledVector(dir, 20);
+  const toPos = beach.view.pos.clone();
+  const toLook = beach.view.look.clone();
+  tour.look.copy(fromLook);
+  const fov0 = camera.fov;
+  const fl = { t: 0 };
+  activeFlight = fl;
+  state.flying = true;
+  hideTooltip();
+  gsap.to(fl, {
+    t: 1, duration: THREE.MathUtils.clamp(1.2 + fromPos.distanceTo(toPos) * 0.03, 1.4, 3.2), ease: 'power2.inOut',
+    onUpdate: () => {
+      if (token !== flightToken) return;
+      camera.position.lerpVectors(fromPos, toPos, fl.t);
+      tour.look.lerpVectors(fromLook, toLook, fl.t);
+      camera.fov = fov0 + (50 - fov0) * fl.t;
+      camera.updateProjectionMatrix();
+    },
+    onComplete: () => {
+      if (token !== flightToken) return;
+      state.flying = false;
+      showBeachCaption(true);
+    },
+  });
+}
+
+const fadeTo = (opacity, duration) => new Promise((resolve) => {
+  gsap.killTweensOf(worldFadeEl);
+  gsap.to(worldFadeEl, { opacity, duration, ease: 'power2.inOut', onComplete: resolve });
+});
+
+async function travel(to) {
+  if (traveling || !state.started || state.world === to || state.mode === 'cinema' || reader.open) return;
+  traveling = true;
+  if (state.modalOpen) closeModal(true);
+  if (activeFlight) gsap.killTweensOf(activeFlight);
+  flightToken++;
+  state.flying = false;
+  hideTooltip();
+  hideCaption();
+  walkVel.set(0, 0, 0);
+  keys.clear();
+  worldFadeEl.classList.toggle('is-museum', to === 'museum');
+  worldFadeEl.style.visibility = 'visible';
+  await fadeTo(1, 0.85);
+
+  if (to === 'beach' && !beach) {
+    try {
+      const mod = await import('./world/beach.js');
+      beach = mod.createBeach(renderer);
+      releaseCanvasSources(beach.scene);
+    } catch (err) {
+      console.error(err);
+      showToast('La plage n’a pas pu se charger — réessayez dans un instant.');
+      await fadeTo(0, 0.6);
+      worldFadeEl.style.visibility = 'hidden';
+      traveling = false;
+      if (state.mode === 'tour') showCaption(state.room, true);
+      return;
+    }
+  }
+
+  applyWorld(to);
+  const walking = state.mode === 'walk';
+  camera.fov = walking ? 56 : 50;
+  camera.updateProjectionMatrix();
+  if (to === 'beach') {
+    if (walking) {
+      walkGround = beach.spawn.pos.y;
+      camera.position.set(beach.spawn.pos.x, walkGround + EYE, beach.spawn.pos.z);
+      camera.lookAt(beach.spawn.look);
+    } else {
+      camera.position.copy(beach.view.pos);
+      tour.look.copy(beach.view.look);
+      updateTourCamera();
+    }
+  } else {
+    const doorZ = LAYOUT.hallZ(5) + EXIT.dz;
+    walkGround = 0;
+    camera.position.set(-7.0, EYE, doorZ);
+    const look = new THREE.Vector3(4, 2.1, doorZ + 2.5);
+    if (walking) camera.lookAt(look);
+    else { tour.look.copy(look); updateTourCamera(); }
+    state.room = 5;
+    updateChrome(5);
+  }
+  // compiler les shaders du monde d'arrivée pendant que l'écran est couvert
+  renderer.compile(renderPass.scene, camera);
+  composer.render();
+
+  await fadeTo(0, 1.15);
+  worldFadeEl.style.visibility = 'hidden';
+  traveling = false;
+  if (state.mode === 'tour') {
+    if (to === 'beach') showBeachCaption(true);
+    else showCaption(5, true);
+  }
+}
+
+travelBtn.addEventListener('click', () => travel(state.world === 'beach' ? 'museum' : 'beach'));
+
+/* ------------------------------------------------------------------ */
 /*  Toast                                                              */
 /* ------------------------------------------------------------------ */
 let toastTl = null;
@@ -1235,6 +1412,8 @@ canvas.addEventListener('click', (e) => {
   const ex = obj.userData.exhibit;
   if (ex.kind === 'seat') sitDown(ex.seatIndex ?? 0);
   else if (ex.kind === 'book') openBook(ex.bookIndex ?? 0);
+  else if (ex.kind === 'exit') travel('beach');
+  else if (ex.kind === 'portal') travel('museum');
   else openModal(ex);
 });
 
@@ -1253,6 +1432,10 @@ canvas.addEventListener('mousedown', (e) => {
     resumeWalkOnClose = false;
     openBook(ex.bookIndex ?? 0);
     controls.unlock();
+    return;
+  }
+  if (ex.kind === 'exit' || ex.kind === 'portal') {
+    travel(ex.kind === 'exit' ? 'beach' : 'museum');
     return;
   }
   resumeWalkOnClose = true;
@@ -1405,7 +1588,8 @@ function frame() {
     updateWalk(dt);
   }
 
-  if (museum) museum.tick(dt, t);
+  if (state.world === 'beach') beach.tick(dt, t);
+  else if (museum) museum.tick(dt, t);
   if (cinema.active) {
     const d = cineVideo.duration;
     const p = d && Number.isFinite(d) ? Math.min(1, cineVideo.currentTime / d) : 0;

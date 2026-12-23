@@ -53,7 +53,7 @@ export const ROOMS = [
     title: "Le Chef-d'Œuvre",
     sub: 'La Joconde des mers',
     text: "Au bout de la nuit, sous le faisceau unique, veille le trésor du musée : Monkey D. Luffy, transformé en Gear 5, le guerrier libérateur. Autour de lui, cinq fruits du démon témoignent du prix de la liberté. Et sur le mur de droite, la bibliothèque : cinq tomes de l'édition couleur n'attendent que d'être feuilletés. La visite s'achève là où le rêve commence : « Je deviendrai le Roi des Pirates ! »",
-    hint: "Cliquez sur une reliure de la bibliothèque, à droite, pour ouvrir le livre.",
+    hint: "Une reliure, à droite, ouvre un tome. La porte lumineuse, à gauche, mène dehors : à la plage du Sunny.",
   },
 ];
 

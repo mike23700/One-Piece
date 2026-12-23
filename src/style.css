@@ -629,6 +629,17 @@ body.is-cinema #tooltip { opacity: 0 !important; visibility: hidden !important; 
   color: rgba(201, 164, 92, 0.55); text-align: right;
 }
 
+/* ============================= MONDES ============================= */
+#world-fade {
+  position: fixed; inset: 0; z-index: 80; pointer-events: none;
+  opacity: 0; visibility: hidden;
+  background: radial-gradient(ellipse at 50% 55%, #fffaf0 0%, #fbe9c7 45%, #e9c98f 100%);
+}
+#world-fade.is-museum { background: radial-gradient(ellipse at 50% 55%, #fff1cf 0%, #c99a52 55%, #2a1a0e 100%); }
+#caption.is-outside .cap-of { display: none; }
+body.is-beach #rooms-nav,
+body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
+
 /* ============================= PLAYLIST DE BORD ============================= */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pill-music-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

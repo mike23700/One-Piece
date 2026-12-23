@@ -22,6 +22,9 @@ export const LAYOUT = {
 const { W, H, D, T, DOOR_W, DOOR_H, hallZ } = LAYOUT;
 const HALF = W / 2;
 
+/** Porte de sortie vers la plage, mur gauche de la salle VI (dz relatif au centre de la salle). */
+export const EXIT = { dz: -9.6, w: 2.5, h: 3.9 };
+
 const PALETTES = [
   {
     name: 'entree',
@@ -965,6 +968,116 @@ export async function buildMuseum(scene, renderer, images) {
     med.rotation.y = wallRot('right');
     med.renderOrder = 2;
     scene.add(med);
+
+    // ---- porte de sortie : vers la plage du Sunny (mur gauche) ----
+    {
+      const doorZ = zc + EXIT.dz;
+      const wallFace = -HALF + 0.01;
+      const ow = EXIT.w, oh = EXIT.h;
+      const g = new THREE.Group();
+
+      // l'ouverture : la lumière du dehors (ciel, mer, sable) dessinée en canvas
+      const c = makeCanvas(512, 900);
+      const x = c.getContext('2d');
+      const sky = x.createLinearGradient(0, 0, 0, 900);
+      sky.addColorStop(0, '#7fb6e6');
+      sky.addColorStop(0.42, '#cfe6f2');
+      sky.addColorStop(0.56, '#ffe9c4');
+      sky.addColorStop(0.585, '#2f86a6');
+      sky.addColorStop(0.7, '#5fb7c2');
+      sky.addColorStop(0.74, '#f4e3bd');
+      sky.addColorStop(1, '#e9cf9c');
+      x.fillStyle = sky;
+      x.fillRect(0, 0, 512, 900);
+      const sun = x.createRadialGradient(330, 480, 4, 330, 480, 260);
+      sun.addColorStop(0, 'rgba(255,250,225,0.95)');
+      sun.addColorStop(0.25, 'rgba(255,230,170,0.45)');
+      sun.addColorStop(1, 'rgba(255,220,160,0)');
+      x.fillStyle = sun;
+      x.fillRect(0, 0, 512, 900);
+      x.fillStyle = 'rgba(255,255,255,0.55)';
+      for (let k = 0; k < 6; k++) x.fillRect(0, 640 + k * 9 + (k % 2) * 3, 512, 1.5);
+      const view = new THREE.Mesh(
+        new THREE.PlaneGeometry(ow, oh),
+        new THREE.MeshBasicMaterial({ map: canvasTexture(c), color: 0xffffff, toneMapped: false })
+      );
+      view.position.set(0, oh / 2, 0.012);
+      g.add(view);
+
+      // encadrement de marbre, linteau et fronton dorés
+      const jamb = 0.32;
+      for (const sx of [-1, 1]) {
+        const j = new THREE.Mesh(new THREE.BoxGeometry(jamb, oh + 0.1, 0.34), MAT.marble);
+        j.position.set(sx * (ow / 2 + jamb / 2), (oh + 0.1) / 2, 0.17);
+        g.add(j);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(jamb + 0.12, 0.34, 0.44), MAT.marbleDark);
+        base.position.set(sx * (ow / 2 + jamb / 2), 0.17, 0.22);
+        g.add(base);
+      }
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(ow + jamb * 2 + 0.3, 0.36, 0.44), MAT.marble);
+      lintel.position.set(0, oh + 0.28, 0.22);
+      g.add(lintel);
+      const goldBand = new THREE.Mesh(new THREE.BoxGeometry(ow + jamb * 2 + 0.32, 0.06, 0.46), MAT.gold);
+      goldBand.position.set(0, oh + 0.1, 0.22);
+      g.add(goldBand);
+      // fronton triangulaire en marbre, clé de voûte dorée
+      const pw = (ow + jamb * 2) / 2 + 0.2;
+      const tri = new THREE.Shape([new THREE.Vector2(-pw, 0), new THREE.Vector2(pw, 0), new THREE.Vector2(0, 0.62)]);
+      const ped = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.4, bevelEnabled: false }), MAT.marble);
+      ped.position.set(0, oh + 0.46, 0.02);
+      g.add(ped);
+      const key = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.42, 0.5), MAT.gold);
+      key.position.set(0, oh + 0.28, 0.24);
+      g.add(key);
+
+      // vantaux dorés grand ouverts vers la salle
+      for (const sx of [-1, 1]) {
+        const leaf = new THREE.Group();
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(ow / 2, oh - 0.04, 0.07), MAT.wood);
+        panel.position.set(-sx * ow / 4, 0, 0);
+        leaf.add(panel);
+        for (const py of [-0.95, 0.75]) {
+          const inset = new THREE.Mesh(new THREE.BoxGeometry(ow / 2 - 0.32, py < 0 ? 1.5 : 1.9, 0.02), MAT.gold);
+          inset.position.set(-sx * ow / 4, py, 0.045 * -sx);
+          leaf.add(inset);
+        }
+        leaf.position.set(sx * ow / 2, oh / 2, 0.06);
+        leaf.rotation.y = sx * 1.25;
+        g.add(leaf);
+      }
+
+      // halo de lumière du dehors
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTex, color: 0xfff0cf, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      halo.scale.set(5.6, 6.4, 1);
+      halo.position.set(0, oh * 0.55, 0.5);
+      g.add(halo);
+      const spill = new THREE.Mesh(
+        new THREE.PlaneGeometry(ow + 1.4, 3.2),
+        new THREE.MeshBasicMaterial({ map: washTex, color: 0xffe9c0, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      spill.rotation.x = -Math.PI / 2;
+      spill.position.set(0, 0.012, 1.5);
+      g.add(spill);
+
+      // cartel au-dessus
+      const sign = wallTextPlane({ kicker: 'Sortie', title: 'La plage du Sunny', body: 'Le Thousand Sunny mouille juste derrière cette porte.' }, 3.4, 1.05, WALL_PALETTE.goldOnDark, { align: 'center', widthPx: 1000 });
+      sign.position.set(0, oh + 1.75, 0.05);
+      g.add(sign);
+
+      g.position.set(wallFace, 0, doorZ);
+      g.rotation.y = Math.PI / 2;
+      scene.add(g);
+
+      addExhibit(view, {
+        title: 'Sortie — La plage du Sunny',
+        sub: 'Le monde ouvert',
+        text: 'Une porte vers le dehors.',
+      }, 'exit', 5);
+      addCollider(-HALF, -HALF + 0.75, doorZ - ow / 2 - jamb - 0.2, doorZ - ow / 2);
+      addCollider(-HALF, -HALF + 0.75, doorZ + ow / 2, doorZ + ow / 2 + jamb + 0.2);
+    }
 
     // ---- la bibliothèque : cinq tomes de l'édition couleur, sur le mur droit ----
     {
