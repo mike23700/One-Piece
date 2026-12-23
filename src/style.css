@@ -671,21 +671,39 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
 
 .ec-poster {
   position: absolute; right: 9vw; top: 50%;
-  width: min(30vw, 46vh); margin-top: calc(min(30vw, 46vh) * -0.72);
-  padding: 1.4% 3.4% 3%;
-  background: radial-gradient(ellipse at 50% 40%, #f6e8c8, #e6cf9e 70%, #d6b77d);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), inset 0 0 40px rgba(120, 80, 30, 0.35);
-  color: #3a2614; text-align: center;
+  width: min(30vw, 46vh); margin-top: calc(min(30vw, 46vh) * -0.74);
+  padding: 2% 4.2% 3.4%;
+  /* papier : grain (bruit SVG), taches d'humidité, bords brunis */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .1 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 28% 18% at 18% 82%, rgba(140, 92, 40, 0.18), transparent 70%),
+    radial-gradient(ellipse 22% 14% at 84% 14%, rgba(140, 92, 40, 0.14), transparent 70%),
+    linear-gradient(90deg, transparent 49.6%, rgba(90, 60, 25, 0.10) 50%, transparent 50.4%),
+    linear-gradient(0deg, transparent 54.6%, rgba(90, 60, 25, 0.08) 55%, transparent 55.4%),
+    radial-gradient(ellipse at 50% 42%, #f3e3bd, #e5cc97 68%, #cfab6c);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(90, 60, 25, 0.35), inset 0 0 46px rgba(110, 66, 22, 0.42);
+  color: #3b2512; text-align: center;
   font-family: var(--serif);
 }
-.ec-wanted { font-weight: 900; font-size: min(4.5vw, 6.9vh); line-height: 1; letter-spacing: 0.02em; }
-.ec-frame { margin: 2% 0 3%; aspect-ratio: 1 / 0.82; border: 3px solid #3a2614; overflow: hidden; background: #2a1b10; }
-.ec-photo { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; filter: sepia(0.12) contrast(1.05); }
-.ec-doa { font-weight: 700; font-size: min(1.5vw, 2.3vh); letter-spacing: 0.22em; }
-.ec-name { margin-top: 2%; font-weight: 900; font-size: min(2.1vw, 3.2vh); letter-spacing: 0.04em; line-height: 1.1; }
-.ec-prime-row { margin-top: 2%; display: flex; align-items: baseline; justify-content: center; gap: 0.4em; font-weight: 900; font-size: min(2.3vw, 3.5vh); }
-.ec-berry { font-size: 1.15em; }
-.ec-marine { margin-top: 3%; font-weight: 700; font-size: min(1vw, 1.5vh); letter-spacing: 0.4em; opacity: 0.75; }
+.ec-wanted {
+  font-weight: 900; font-size: min(5.3vw, 8.1vh); line-height: 0.95; letter-spacing: -0.01em;
+  transform: scaleY(1.22); transform-origin: 50% 100%; margin-bottom: 1%;
+  text-shadow: 0 0 1px rgba(59, 37, 18, 0.6);
+}
+.ec-frame {
+  position: relative; margin: 2.5% 2% 2.5%; aspect-ratio: 1 / 0.78; overflow: hidden; background: #2a1b10;
+  border: 2px solid #3b2512; outline: 1px solid rgba(59, 37, 18, 0.55); outline-offset: 3px;
+}
+.ec-frame::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 22px rgba(40, 22, 6, 0.55); background: linear-gradient(180deg, rgba(255, 230, 180, 0.08), rgba(120, 70, 20, 0.18)); }
+.ec-photo { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; filter: sepia(0.28) saturate(0.92) contrast(1.06); }
+.ec-doa {
+  margin-top: 6%; font-weight: 900; font-size: min(2.05vw, 3.15vh); letter-spacing: 0.06em; line-height: 1;
+  transform: scaleY(1.15);
+}
+.ec-name { margin-top: 2.5%; font-weight: 900; font-size: min(2.25vw, 3.4vh); letter-spacing: 0.03em; line-height: 1.05; text-transform: uppercase; }
+.ec-prime-row { margin-top: 2%; display: flex; align-items: baseline; justify-content: center; gap: 0.3em; font-weight: 900; font-size: min(2.25vw, 3.45vh); white-space: nowrap; }
+.ec-berry { font-size: 1.1em; }
+.ec-marine { margin-top: 2.5%; text-align: right; padding-right: 3%; font-weight: 700; font-size: min(1.05vw, 1.6vh); letter-spacing: 0.32em; opacity: 0.8; }
 
 @media (max-width: 760px) {
   .ec-band { width: 100vw; top: 24%; padding: 2.4vh 8vw 2.4vh 12vw; }

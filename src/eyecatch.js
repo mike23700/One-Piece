@@ -155,7 +155,7 @@ export function createEyecatch(root, crew) {
     root.style.setProperty('--ec-bg2', style.bg2);
     el.photo.src = who.img;
     el.photo.alt = who.name;
-    el.name.textContent = who.name;
+    el.name.textContent = who.name.replace(' D. ', '·D·');   // comme sur les affiches : MONKEY·D·LUFFY
     el.prime.textContent = who.prime ? who.prime.replace(' ฿', '') : '';
     el.caption.textContent = captionText;
 
