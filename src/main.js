@@ -401,6 +401,7 @@ function showCaption(idx, animate = true) {
 }
 function revealCaption(animate) {
   syncShipStops();
+  syncWorldStops();
   $('#sail-btn').hidden = !(state.world === 'beach' && beach?.aboard && !aboard.perch);   // Alabasta : voile seulement à bord
   const reveals = captionEl.querySelectorAll('.cap-reveal');
   gsap.killTweensOf([captionEl, reveals]);
@@ -627,6 +628,12 @@ controls.addEventListener('lock', () => {
     // depuis la vue guidée (toit de la cabine), on reprend pied sur la pelouse
     if (!aboard.perch && !state.cine && beach.deck.blocked(aboard.lx, aboard.lz)) { aboard.lx = -3.2; aboard.lz = 0; }
   } else if (!state.cine) {
+    const w = ext();
+    if (w && w.blocked(camera.position.x, camera.position.z)) {
+      // la vue guidée peut être prise depuis la mer ou une hauteur : on reprend pied au point d'apparition
+      camera.position.copy(w.spawn.pos);
+      camera.lookAt(w.spawn.look);
+    }
     walkGround = groundAt(camera.position.x, camera.position.z);
     camera.position.y = walkGround + EYE;
   }
@@ -1156,15 +1163,16 @@ function showBeachCaption(animate = true) {
   revealCaption(animate);
 }
 
-function flyToBeachView() {
+function flyToBeachView(spot = null) {
   const token = ++flightToken;
   const fromPos = camera.position.clone();
   const dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
   const fromLook = fromPos.clone().addScaledVector(dir, 20);
   const world = ext();
-  const toPos = world.view.pos.clone();
-  const toLook = world.view.look.clone();
+  const target = spot || (state.world === 'alabasta' && worldStop ? world.stops.find((s) => s.key === worldStop) : null) || world.view;
+  const toPos = target.pos.clone();
+  const toLook = target.look.clone();
   tour.look.copy(fromLook);
   const fov0 = camera.fov;
   const fl = { t: 0 };
@@ -1258,6 +1266,7 @@ async function travel(to) {
   }
 
   applyWorld(to);
+  worldStop = null;
   const walking = state.mode === 'walk';
   camera.fov = walking ? 56 : 50;
   camera.updateProjectionMatrix();
@@ -1308,11 +1317,53 @@ async function travel(to) {
   }
 }
 
+/* visite guidée d'un monde extérieur : arrêts proposés par le monde (Alabasta) */
+let worldStop = null;
+let worldStopsEl = null;
+function ensureWorldStops(w) {
+  if (!worldStopsEl) {
+    worldStopsEl = document.createElement('div');
+    worldStopsEl.className = 'cap-stops cap-reveal';
+    travelBtn.before(worldStopsEl);
+  }
+  if (worldStopsEl.dataset.world === state.world) return;
+  worldStopsEl.dataset.world = state.world;
+  worldStopsEl.replaceChildren();
+  const add = (key, label) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cap-stop';
+    b.dataset.stop = key;
+    b.textContent = label;
+    b.addEventListener('click', () => goToWorldStop(key));
+    worldStopsEl.appendChild(b);
+  };
+  for (const st of w.stops) add(st.key, st.label);
+  add('overview', 'Vue d’ensemble');
+}
+function syncWorldStops() {
+  const w = ext();
+  const on = !!(w && w.stops && state.mode === 'tour');
+  if (on) ensureWorldStops(w);
+  if (!worldStopsEl) return;
+  worldStopsEl.hidden = !on;
+  if (on) for (const b of worldStopsEl.children) b.hidden = b.dataset.stop === (worldStop || 'overview');
+}
+function goToWorldStop(key) {
+  const w = ext();
+  if (!w || state.flying || traveling) return;
+  const st = key === 'overview' ? null : w.stops.find((s) => s.key === key);
+  worldStop = st ? key : null;
+  hideCaption();
+  flyToBeachView(st);
+}
+
 function showAlabastaCaption(animate = true) {
-  $('#cap-num').textContent = 'Hors les murs';
-  $('#cap-title').textContent = 'Alabasta';
-  $('#cap-sub').textContent = 'Le royaume des sables · Chapitre II';
-  $('#cap-text').textContent = "Le Sunny a accosté au port d'Alubarna. Derrière le quai, la capitale monte en terrasses de terre crue jusqu'au palais royal, perché sur son plateau de grès ; la tour de l'horloge veille sur la grand-place, et les canards de course filent autour de l'oasis.";
+  const st = worldStop && alabasta.stops.find((s) => s.key === worldStop);
+  $('#cap-num').textContent = st ? 'Alabasta' : 'Hors les murs';
+  $('#cap-title').textContent = st ? st.label : 'Alabasta';
+  $('#cap-sub').textContent = st ? st.sub : 'Le royaume des sables · Chapitre II';
+  $('#cap-text').textContent = st ? st.text : "Le Sunny a accosté au port d'Alubarna. Derrière le quai, la capitale monte en terrasses de terre crue jusqu'au palais royal, perché sur son plateau de grès ; la tour de l'horloge veille sur la grand-place, et les canards de course filent autour de l'oasis.";
   $('#cap-hint').textContent = IS_TOUCH ? 'Touchez le palais, la tour ou Karoo.' : 'Touche E pour arpenter la ville · cliquez sur le palais, la tour de l’horloge ou Karoo.';
   $('#seat-btn').hidden = true;
   burstBtn.hidden = true;

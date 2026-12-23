@@ -1927,5 +1927,38 @@ export function createAlabasta(renderer) {
     /** le Sunny amarré : position et cap, pour qui voudra y monter */
     dock: { pos: SUNNY_POS.clone(), yaw: baseYaw, gangway: new THREE.Vector3(SUNNY_POS.x - 1.2, 1.64, QUAY_Z + 0.6) },
     stats: { houses, wallTowers: towers.length },
+    /** arrêts de la visite guidée */
+    stops: STOPS(),
   };
+}
+
+/** points de vue de la visite guidée d'Alubarna (caméra posée au sol, regard vers le sujet) */
+function STOPS() {
+  const at = (x, z, h) => new THREE.Vector3(x, groundHeight(x, z) + h, z);
+  return [
+    {
+      key: 'port', label: 'Le port',
+      pos: at(-26, -3, 3.4), look: new THREE.Vector3(6, 5, -12),
+      sub: 'Le port d’Alubarna',
+      text: "Les étals débordent de tissus, de jarres et d'épices ; le Thousand Sunny a pris sa place au bout du quai, à côté de Karoo qui somnole. C'est ici qu'arrivent les marchands du désert — et, un jour, un équipage au chapeau de paille.",
+    },
+    {
+      key: 'place', label: 'La grand-place',
+      pos: at(9, 45, 2.2), look: new THREE.Vector3(TOWER.x, 12, TOWER.z),
+      sub: 'La grand-place et la tour de l’horloge',
+      text: "Au cœur de la capitale, la fontaine rafraîchit la place sous les voiles d'ombrage. La tour de l'horloge s'est arrêtée à 4 h 30 : l'heure où, pendant la guerre civile, une bombe devait raser Alubarna — avant que Pell ne l'emporte dans le ciel.",
+    },
+    {
+      key: 'palais', label: 'Le palais',
+      pos: at(15, 70, 3.2), look: new THREE.Vector3(0, MESA.top + 6, MESA.z),
+      sub: 'Le palais royal',
+      text: "Perché sur son plateau de grès, le palais de la famille Nefertari domine la ville. C'est de cette terrasse que Vivi a supplié son peuple de déposer les armes, et qu'Alabasta a retrouvé la pluie.",
+    },
+    {
+      key: 'oasis', label: 'L’oasis',
+      pos: at(-62, 30, 5.5), look: new THREE.Vector3(OASIS.x, 1, OASIS.z),
+      sub: 'L’oasis',
+      text: "Dans les dunes, à l'ouest des remparts, les palmiers dattiers entourent un bassin d'eau claire. Les canards de course y tournent sans fin — les plus rapides de tout le royaume, Karoo en tête.",
+    },
+  ];
 }
