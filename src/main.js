@@ -473,6 +473,7 @@ function examineHint(ex) {
   if (ex.kind === 'boat') return onShip() ? (state.world === 'alabasta' ? 'Cliquez pour redescendre sur le quai' : 'Cliquez pour regagner la plage') : 'Cliquez pour embarquer';
   if (ex.kind === 'lion') return 'Cliquez pour vous asseoir sur le lion';
   if (ex.kind === 'sail') return 'Cliquez pour reprendre la mer';
+  if (ex.kind === 'enter') return 'Cliquez pour entrer';
   if (ex.kind === 'bounty') return 'Cliquez pour récupérer l’avis de recherche';
   if (ex.kind === 'secret') return 'Cliquez pour entrer dans la salle secrète';
   if (ex.kind === 'treasure') return 'Cliquez pour ouvrir le coffre';
@@ -668,7 +669,7 @@ function returnToTour() {
   state.mode = 'tour';
   state.flying = false;
   keys.clear();
-  if (state.world === 'beach' || state.world === 'alabasta') {
+  if (state.world === 'beach' || state.world === 'alabasta' || state.world === 'palace') {
     if (onShip()) tourAboard();
     else flyToBeachView();
     return;
@@ -740,7 +741,7 @@ function updateWalk(dt) {
 
   // franchir une porte en marchant fait changer de monde
   if (state.world === 'museum' && museumExitReached(nx, nz)) travel('beach');
-  else if (ext() && ext().atPortal(nx, nz)) travel('museum');
+  else if (ext() && ext().atPortal(nx, nz)) travel(ext().portalTo || 'museum');
 }
 
 /* ------------------------------------------------------------------ */
@@ -1124,7 +1125,8 @@ let alabasta = null;
 let alabastaModule = null;
 const prefetchAlabasta = () => (alabastaModule ||= import('./world/alabasta.js').catch((err) => { alabastaModule = null; throw err; }));
 /** le monde extérieur courant (plage, Alabasta, salle secrète), ou null dans le musée */
-const ext = () => ({ beach, vault, alabasta }[state.world] ?? null);
+let palace = null;
+const ext = () => ({ beach, vault, alabasta, palace }[state.world] ?? null);
 /** le monde dont on peut monter sur le Sunny (plage ou Alabasta) */
 const sh = () => (state.world === 'alabasta' && alabasta ? alabasta : beach);
 /** vrai quand on est à bord du Sunny, quel que soit le monde */
@@ -1175,7 +1177,7 @@ function flyToBeachView(spot = null) {
   camera.getWorldDirection(dir);
   const fromLook = fromPos.clone().addScaledVector(dir, 20);
   const world = ext();
-  const target = spot || (state.world === 'alabasta' && worldStop ? world.stops.find((s) => s.key === worldStop) : null) || world.view;
+  const target = spot || (worldStop && world.stops ? world.stops.find((s) => s.key === worldStop) : null) || world.view;
   const toPos = target.pos.clone();
   const toLook = target.look.clone();
   tour.look.copy(fromLook);
@@ -1196,10 +1198,26 @@ function flyToBeachView(spot = null) {
     onComplete: () => {
       if (token !== flightToken) return;
       state.flying = false;
-      if (state.world === 'alabasta') showAlabastaCaption(true);
-      else showBeachCaption(true);
+      showWorldCaption(true);
     },
   });
+}
+
+/** transition courte (porte) : un fondu au noir, même interface que l'eyecatch */
+let fadeEl = null;
+function fadeCover() {
+  if (!fadeEl) {
+    fadeEl = document.createElement('div');
+    fadeEl.style.cssText = 'position:fixed;inset:0;background:#0b0806;opacity:0;pointer-events:none;z-index:84';
+    document.body.appendChild(fadeEl);
+  }
+  gsap.killTweensOf(fadeEl);
+  const covered = new Promise((r) => gsap.to(fadeEl, { opacity: 1, duration: 0.45, ease: 'power2.in', onComplete: r }));
+  return {
+    covered,
+    settled: covered,
+    reveal: () => new Promise((r) => gsap.to(fadeEl, { opacity: 0, duration: 0.6, ease: 'power2.out', onComplete: r })),
+  };
 }
 
 async function travel(to) {
@@ -1216,7 +1234,10 @@ async function travel(to) {
   // eyecatch : un membre de l'équipage surgit avec son jingle pendant le changement de monde
   music.duck(true);
   const from = state.world;
-  const ec = eyecatch.play({ beach: 'Cap sur la plage du Sunny', vault: 'La salle du trésor', alabasta: 'Cap sur Alabasta' }[to] ?? 'Retour au musée');
+  // franchir une porte (palais) : simple fondu ; changer d'île ou de monde : l'eyecatch
+  const ec = (to === 'palace' || from === 'palace')
+    ? fadeCover()
+    : eyecatch.play({ beach: 'Cap sur la plage du Sunny', vault: 'La salle du trésor', alabasta: 'Cap sur Alabasta' }[to] ?? 'Retour au musée');
   if (to === 'alabasta') prefetchAlabasta().catch(() => {});
   if (to === 'beach') prefetchBeach().catch(() => {});
   await ec.covered;
@@ -1269,6 +1290,13 @@ async function travel(to) {
     }
   }
 
+  if (to === 'palace' && !palace) {
+    const mod = await import('./world/palace.js');
+    await ec.settled;
+    palace = mod.createPalace(renderer);
+    releaseCanvasSources(palace.scene);
+  }
+
   if (to === 'vault' && !vault) {
     const mod = await import('./world/vault.js');
     await ec.settled;
@@ -1295,6 +1323,20 @@ async function travel(to) {
     } else {
       shipPt(deck.view.pos, camera.position);
       shipPt(deck.view.look, tour.look);
+      updateTourCamera();
+    }
+  } else if (w && from === 'palace') {
+    // on ressort sur la terrasse, devant le portail
+    const ex = w.palaceExit;
+    if (walking) {
+      walkGround = ex.pos.y;
+      camera.position.set(ex.pos.x, walkGround + EYE, ex.pos.z);
+      camera.lookAt(ex.look);
+    } else {
+      worldStop = 'palais';
+      const st = w.stops.find((s) => s.key === 'palais');
+      camera.position.copy(st.pos);
+      tour.look.copy(st.look);
       updateTourCamera();
     }
   } else if (w) {
@@ -1340,6 +1382,7 @@ async function travel(to) {
     else if (to === 'beach') showBeachCaption(true);
     else if (to === 'vault') showVaultCaption(true);
     else if (to === 'alabasta') showAlabastaCaption(true);
+    else if (to === 'palace') showPalaceCaption(true);
     else showCaption(from === 'vault' ? 0 : 5, true);
   }
 }
@@ -1380,6 +1423,7 @@ function goToWorldStop(key) {
   const w = ext();
   if (!w || state.flying || traveling) return;
   const st = key === 'overview' ? null : w.stops.find((s) => s.key === key);
+  if (st?.enter) { travel(st.enter); return; }
   worldStop = st ? key : null;
   hideCaption();
   flyToBeachView(st);
@@ -1399,6 +1443,30 @@ function showAlabastaCaption(animate = true) {
   travelBtn.hidden = false;
   travelLabel.textContent = 'Reprendre la mer vers la plage';
   revealCaption(animate);
+}
+
+function showPalaceCaption(animate = true) {
+  const st = worldStop && palace.stops.find((s) => s.key === worldStop);
+  $('#cap-num').textContent = "Palais d'Alubarna";
+  $('#cap-title').textContent = st ? st.label : 'La salle du trône';
+  $('#cap-sub').textContent = st ? st.sub : 'Alabasta · le palais royal';
+  $('#cap-text').textContent = st ? st.text : "Passé le portail, la fraîcheur : une nef de grès entre seize colonnes, le soleil du désert filtré par les moucharabiehs, et au bout du tapis rouge, le trône des Nefertari. Dans le bas-côté, sous un rai de lumière, un bloc de pierre noire attend qu'on sache le lire.";
+  $('#cap-hint').textContent = IS_TOUCH ? 'Touchez le trône ou le Ponéglyphe.' : 'Touche E pour marcher dans la salle · cliquez sur le trône ou le Ponéglyphe.';
+  $('#seat-btn').hidden = true;
+  burstBtn.hidden = true;
+  captionEl.classList.add('is-outside');
+  travelBtn.hidden = false;
+  travelLabel.textContent = 'Sortir sur la terrasse';
+  revealCaption(animate);
+}
+
+/** la légende du monde extérieur courant */
+function showWorldCaption(animate = true) {
+  if (onShip()) showAboardCaption(animate);
+  else if (state.world === 'alabasta') showAlabastaCaption(animate);
+  else if (state.world === 'palace') showPalaceCaption(animate);
+  else if (state.world === 'vault') showVaultCaption(animate);
+  else showBeachCaption(animate);
 }
 
 function showVaultCaption(animate = true) {
@@ -1421,6 +1489,7 @@ burstBtn.addEventListener('click', () => coupDeBurst());
 travelBtn.addEventListener('click', () => {
   if (onShip()) disembark();
   else if (state.world === 'alabasta') travel('beach');
+  else if (state.world === 'palace') travel('alabasta');
   else travel(state.world === 'museum' ? 'beach' : 'museum');
 });
 
@@ -1494,12 +1563,8 @@ function endCine() {
   cineTweens.clear();
   if (state.mode === 'walk') {
     if (!controls.isLocked) showToast('Cliquez sur la scène pour reprendre l’exploration.');
-  } else if (onShip()) {
-    showAboardCaption(true);
-  } else if (state.world === 'alabasta') {
-    showAlabastaCaption(true);
   } else {
-    showBeachCaption(true);
+    showWorldCaption(true);
   }
 }
 
@@ -2188,7 +2253,8 @@ canvas.addEventListener('click', (e) => {
   if (ex.kind === 'seat') sitDown(ex.seatIndex ?? 0);
   else if (ex.kind === 'book') openBook(ex.bookIndex ?? 0);
   else if (ex.kind === 'exit') travel('beach');
-  else if (ex.kind === 'portal') travel('museum');
+  else if (ex.kind === 'portal') travel(ext()?.portalTo || 'museum');
+  else if (ex.kind === 'enter') travel(ex.to);
   else if (ex.kind === 'boat') (onShip() ? disembark() : board());
   else if (ex.kind === 'lion') perchOn();
   else if (ex.kind === 'sail') travel('beach');
@@ -2216,9 +2282,10 @@ canvas.addEventListener('mousedown', (e) => {
     return;
   }
   if (ex.kind === 'exit' || ex.kind === 'portal') {
-    travel(ex.kind === 'exit' ? 'beach' : 'museum');
+    travel(ex.kind === 'exit' ? 'beach' : ext()?.portalTo || 'museum');
     return;
   }
+  if (ex.kind === 'enter') { travel(ex.to); return; }
   if (ex.kind === 'boat') { if (onShip()) disembark(); else board(); return; }
   if (ex.kind === 'lion') { perchOn(); return; }
   if (ex.kind === 'sail') { travel('beach'); return; }

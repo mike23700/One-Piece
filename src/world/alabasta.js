@@ -29,6 +29,8 @@ const PLAZA = { x: 0, z: 60, r: 16 };
 const TOWER = { x: -12.5, z: 67 };
 const OASIS = { x: -90, z: 52 };
 const QUAY_Z = -9;
+/** portail du palais (façade du corps principal, cf. buildPalace) */
+const PALACE_DOOR = { x: 0, z: MESA.z - 1 - 15 / 2 };
 const BOUNDS = { x: 380, zBack: 430 };
 
 /* ------------------------------------------------------------------ */
@@ -1845,8 +1847,14 @@ export function createAlabasta(renderer) {
 
   // cibles invisibles pour le palais et la tour
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-  const palaceHit = new THREE.Mesh(new THREE.BoxGeometry(62, 34, 36), hitMat);
-  palaceHit.position.set(0, MESA.top + 14, MESA.z + 2);
+  // la cible du palais commence derrière la façade : la porte, devant, reste cliquable
+  const palaceHit = new THREE.Mesh(new THREE.BoxGeometry(62, 34, 30), hitMat);
+  palaceHit.position.set(0, MESA.top + 14, PALACE_DOOR.z + 15.1);
+  const doorHit = new THREE.Mesh(new THREE.BoxGeometry(4.4, 8.4, 1.2), hitMat);
+  doorHit.position.set(0, MESA.top + 4.4, PALACE_DOOR.z - 0.4);
+  doorHit.userData.exhibit = { title: "Le palais d'Alubarna", sub: 'Entrer dans la salle du trône', kind: 'enter', to: 'palace' };
+  scene.add(doorHit);
+  interactives.push(doorHit);
   palaceHit.userData.exhibit = {
     title: "Le palais d'Alubarna", sub: 'Résidence de la famille Nefertari',
     text: "Perché sur son plateau de grès au-dessus de la capitale, le palais royal d'Alabasta a vu le roi Cobra, la princesse Vivi et le capitaine Chaka tenir tête à Crocodile. C'est sur sa place que Luffy a affronté le Shichibukai, et de ses remparts que Vivi a appelé à cesser la guerre.",
@@ -1964,7 +1972,14 @@ export function createAlabasta(renderer) {
     interactives,
     groundHeight,
     blocked,
-    atPortal: () => false,
+    /** franchir le portail du palais mène à la salle du trône */
+    atPortal: (x, z) => Math.abs(x) < 1.2 && z > PALACE_DOOR.z - 0.9,
+    portalTo: 'palace',
+    /** devant le portail, sur la terrasse : là où l'on ressort du palais */
+    palaceExit: {
+      pos: new THREE.Vector3(0, groundHeight(0, PALACE_DOOR.z - 5), PALACE_DOOR.z - 5),
+      look: new THREE.Vector3(0, MESA.top - 4, 40),
+    },
     get aboard() { return aboard; },
     setAboard,
     deck: sunny.deck,
@@ -2011,6 +2026,7 @@ function STOPS() {
       sub: 'Le palais royal',
       text: "Perché sur son plateau de grès, le palais de la famille Nefertari domine la ville. C'est de cette terrasse que Vivi a supplié son peuple de déposer les armes, et qu'Alabasta a retrouvé la pluie.",
     },
+    { key: 'interieur', label: 'Entrer dans le palais', enter: 'palace' },
     {
       key: 'oasis', label: 'L’oasis',
       pos: at(-62, 30, 5.5), look: new THREE.Vector3(OASIS.x, 1, OASIS.z),
