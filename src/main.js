@@ -1716,7 +1716,10 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  const musicKey = (e.code === 'KeyS' && state.mode !== 'walk') || e.code === 'KeyM';
+  // M se lit sur la lettre (e.key) : en AZERTY la touche M n'est pas à la position « KeyM » du QWERTY.
+  // S, lui, se lit sur la position (e.code) comme les touches de déplacement ZQSD/WASD.
+  const isM = e.key === 'm' || e.key === 'M';
+  const musicKey = (e.code === 'KeyS' && state.mode !== 'walk') || isM;
   if (music.isOpen) {
     if (musicKey && !e.repeat) { e.preventDefault(); music.close(); return; }
     if (music.handleKey(e)) { e.preventDefault(); return; }
