@@ -1769,15 +1769,48 @@ export function createAlabasta(renderer) {
   sunny.group.rotation.y = baseYaw;
   scene.add(sunny.group);
   const sunnyInfo = SHIPS.find((s) => s.id === 'sunny');
-  sunny.hit.userData.exhibit = { ...sunnyInfo, title: 'Le Thousand Sunny', sub: 'Reprendre la mer', kind: 'sail' };
+  sunny.hit.userData.exhibit = { ...sunnyInfo, title: 'Le Thousand Sunny', sub: 'Monter à bord par la passerelle', kind: 'boat' };
   interactives.push(sunny.hit);
+  sunny.group.updateMatrixWorld(true);
+  // passerelle : du quai jusqu'au plat-bord, au droit de l'échelle du navire
+  const gangTop = sunny.deck.ladderTop(new THREE.Vector3());
+  gangTop.y = sunny.deck.height + 0.85;
+  sunny.group.localToWorld(gangTop);
+  const gangFoot = new THREE.Vector3(gangTop.x, 1.66, QUAY_Z + 1.1);
+  const gangHit = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, gangFoot.distanceTo(gangTop) + 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+  gangHit.position.copy(gangFoot).lerp(gangTop, 0.5);
+  gangHit.lookAt(gangTop);
+  gangHit.userData.exhibit = { title: 'La passerelle', sub: 'Monter à bord', kind: 'boat' };
+  scene.add(gangHit);
+  interactives.push(gangHit);
   // passerelle et amarres
   {
     const P = new Batch(0.5);
-    const gp = new THREE.BoxGeometry(1.1, 0.12, 2.8);
-    gp.rotateX(0.62);
-    gp.translate(SUNNY_POS.x - 1.2, 2.5, QUAY_Z - 0.85);
-    P.add(gp, 0x8a6440);
+    const len = gangFoot.distanceTo(gangTop);
+    const orient = (g, a, b) => {
+      const m = new THREE.Matrix4().lookAt(b, a, new THREE.Vector3(0, 1, 0));
+      m.setPosition(a.clone().lerp(b, 0.5));
+      return g.applyMatrix4(m);
+    };
+    P.add(orient(new THREE.BoxGeometry(1.15, 0.1, len + 0.3), gangFoot.clone().setY(gangFoot.y + 0.05), gangTop.clone().setY(gangTop.y + 0.05)), 0x8a6440);
+    // tasseaux antidérapants
+    for (let i = 1; i < 7; i++) {
+      const c = gangFoot.clone().lerp(gangTop, i / 7);
+      const cl = new THREE.BoxGeometry(1.0, 0.05, 0.08);
+      P.add(orient(cl, c.clone().setY(c.y + 0.12).addScaledVector(new THREE.Vector3(0, 0, 0.01), 0), c.clone().setY(c.y + 0.12).add(gangTop.clone().sub(gangFoot).normalize().multiplyScalar(0.01))), 0x6d4c2e);
+    }
+    // mains courantes de corde
+    for (const sx of [-0.56, 0.56]) {
+      const a = gangFoot.clone().add(new THREE.Vector3(sx, 0.95, 0));
+      const b = gangTop.clone().add(new THREE.Vector3(sx, 0.95, 0));
+      const m = a.clone().lerp(b, 0.5); m.y -= 0.18;
+      P.add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 12, 0.035, 5), 0xcbb48a);
+      for (const q of [a, b]) {
+        const post = new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6);
+        post.translate(q.x, q.y - 0.5, q.z);
+        P.add(post, 0x6d4c2e);
+      }
+    }
     for (const [bx, sx] of [[-3, SUNNY_POS.x - 9.5], [27, SUNNY_POS.x + 9.5]]) {
       const a = new THREE.Vector3(bx, 2.4, QUAY_Z + 0.45);
       const b = new THREE.Vector3(sx, 4.2, SUNNY_POS.z + 2.8);
@@ -1874,6 +1907,7 @@ export function createAlabasta(renderer) {
     sunny.group.position.y = SUNNY_POS.y + Math.sin(t * 0.8) * 0.07;
     sunny.group.rotation.set(Math.sin(t * 0.6) * 0.008, baseYaw, Math.sin(t * 0.75 + 0.6) * 0.012);
     sunny.group.updateMatrixWorld();
+    if (interiorWarmup > 0 && --interiorWarmup === 0) sunny.setInterior(aboard);
     sunny.tick(t);
 
     // Karoo au repos : il dodeline
@@ -1911,12 +1945,35 @@ export function createAlabasta(renderer) {
     if (!shadowsDone) { shadowsDone = true; renderer.shadowMap.needsUpdate = true; }
   };
 
+  /* ---------- à bord du Sunny (même interface que la plage) ---------- */
+  const onShore = interactives.slice();
+  const onDeck = [sunny.lionHit, gangHit];
+  sunny.lionHit.userData.exhibit = { title: 'La tête du lion', sub: 'La place préférée de Luffy', kind: 'lion' };
+  let aboard = false;
+  let interiorWarmup = 3;
+  function setAboard(v) {
+    aboard = v;
+    if (interiorWarmup <= 0) sunny.setInterior(v);
+    interactives.length = 0;
+    interactives.push(...(v ? onDeck : onShore));
+    gangHit.userData.exhibit.sub = v ? 'Redescendre sur le quai' : 'Monter à bord';
+  }
+
   return {
     scene,
     interactives,
     groundHeight,
     blocked,
     atPortal: () => false,
+    get aboard() { return aboard; },
+    setAboard,
+    deck: sunny.deck,
+    shipLength: sunny.length,
+    shipToWorld: (v, out = new THREE.Vector3()) => out.copy(v).applyMatrix4(sunny.group.matrixWorld),
+    worldToShip: (v, out = new THREE.Vector3()) => sunny.group.worldToLocal(out.copy(v)),
+    shipQuaternion: () => sunny.group.quaternion,
+    /** à quai : on monte par la passerelle, pas en barque */
+    gangway: { foot: gangFoot, top: gangTop, look: new THREE.Vector3(-4, 8, 60) },
     spawn,
     view,
     tick,

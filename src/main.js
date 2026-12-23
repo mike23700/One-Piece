@@ -402,7 +402,8 @@ function showCaption(idx, animate = true) {
 function revealCaption(animate) {
   syncShipStops();
   syncWorldStops();
-  $('#sail-btn').hidden = !(state.world === 'beach' && beach?.aboard && !aboard.perch);   // Alabasta : voile seulement à bord
+  $('#sail-btn').hidden = !(onShip() && !aboard.perch && !shipStop);   // on hisse les voiles depuis le pont
+  $('#sail-label').textContent = state.world === 'alabasta' ? 'Hisser les voiles vers la plage' : 'Hisser les voiles vers Alabasta';
   const reveals = captionEl.querySelectorAll('.cap-reveal');
   gsap.killTweensOf([captionEl, reveals]);
   if (animate) {
@@ -469,7 +470,7 @@ function examineHint(ex) {
   if (ex.kind === 'book') return 'Cliquez pour ouvrir le livre';
   if (ex.kind === 'exit') return 'Cliquez pour sortir sur la plage';
   if (ex.kind === 'portal') return 'Cliquez pour rentrer au musée';
-  if (ex.kind === 'boat') return beach && beach.aboard ? 'Cliquez pour regagner la plage' : 'Cliquez pour embarquer';
+  if (ex.kind === 'boat') return onShip() ? (state.world === 'alabasta' ? 'Cliquez pour redescendre sur le quai' : 'Cliquez pour regagner la plage') : 'Cliquez pour embarquer';
   if (ex.kind === 'lion') return 'Cliquez pour vous asseoir sur le lion';
   if (ex.kind === 'sail') return 'Cliquez pour reprendre la mer';
   if (ex.kind === 'bounty') return 'Cliquez pour récupérer l’avis de recherche';
@@ -624,9 +625,9 @@ controls.addEventListener('lock', () => {
   if (state.mode !== 'walk') state.mode = 'walk';
   if (music.isOpen) music.close();
   document.body.classList.add('is-walking');
-  if (state.world === 'beach' && beach.aboard) {
+  if (onShip()) {
     // depuis la vue guidée (toit de la cabine), on reprend pied sur la pelouse
-    if (!aboard.perch && !state.cine && beach.deck.blocked(aboard.lx, aboard.lz)) { aboard.lx = -3.2; aboard.lz = 0; }
+    if (!aboard.perch && !state.cine && sh().deck.blocked(aboard.lx, aboard.lz)) { aboard.lx = -3.2; aboard.lz = 0; }
   } else if (!state.cine) {
     const w = ext();
     if (w && w.blocked(camera.position.x, camera.position.z)) {
@@ -668,7 +669,7 @@ function returnToTour() {
   state.flying = false;
   keys.clear();
   if (state.world === 'beach' || state.world === 'alabasta') {
-    if (state.world === 'beach' && beach.aboard) tourAboard();
+    if (onShip()) tourAboard();
     else flyToBeachView();
     return;
   }
@@ -704,7 +705,7 @@ function museumExitReached(x, z) {
 }
 
 function updateWalk(dt) {
-  if (state.world === 'beach' && beach.aboard) { updateDeckWalk(dt); return; }
+  if (onShip()) { updateDeckWalk(dt); return; }
   if (!controls.isLocked || traveling) return;
   if (!wallVideosLoaded && camera.position.z < -92 && camera.position.z > -122) startWallVideos();
   const k = keys;
@@ -1124,6 +1125,10 @@ let alabastaModule = null;
 const prefetchAlabasta = () => (alabastaModule ||= import('./world/alabasta.js').catch((err) => { alabastaModule = null; throw err; }));
 /** le monde extérieur courant (plage, Alabasta, salle secrète), ou null dans le musée */
 const ext = () => ({ beach, vault, alabasta }[state.world] ?? null);
+/** le monde dont on peut monter sur le Sunny (plage ou Alabasta) */
+const sh = () => (state.world === 'alabasta' && alabasta ? alabasta : beach);
+/** vrai quand on est à bord du Sunny, quel que soit le monde */
+const onShip = () => !!(state.world === 'beach' || state.world === 'alabasta') && !!sh()?.aboard;
 let traveling = false;
 let worldCovered = false;   // l'eyecatch couvre tout l'écran : inutile de dessiner la 3D
 let beachModule = null;
@@ -1237,8 +1242,14 @@ async function travel(to) {
     }
   }
 
-  // on quitte la plage depuis le pont : au retour, on retrouve la barque au rivage
-  if (state.world === 'beach' && beach.aboard) { beach.setAboard(false); beach.boat.t = 0; aboard.perch = false; }
+  // on hisse les voiles depuis le pont : on arrive à bord, le Sunny a fait la traversée avec nous
+  const sailing = onShip() && (to === 'beach' || to === 'alabasta');
+  if (onShip()) {
+    sh().setAboard(false);
+    if (state.world === 'beach') beach.boat.t = 0;
+    aboard.perch = false;
+    shipStop = null;
+  }
 
   if (to === 'alabasta' && !alabasta) {
     try {
@@ -1271,7 +1282,22 @@ async function travel(to) {
   camera.fov = walking ? 56 : 50;
   camera.updateProjectionMatrix();
   const w = ext();
-  if (w) {
+  if (w && sailing) {
+    const deck = w.deck;
+    w.setAboard(true);
+    w.tick(0, performance.now() / 1000);
+    aboard.lx = deck.spawn.x;
+    aboard.lz = deck.spawn.z;
+    if (walking) {
+      deckEye(aboard.lx, aboard.lz, camera.position);
+      bowLook(tour.look);
+      camera.lookAt(tour.look);
+    } else {
+      shipPt(deck.view.pos, camera.position);
+      shipPt(deck.view.look, tour.look);
+      updateTourCamera();
+    }
+  } else if (w) {
     if (walking) {
       walkGround = w.spawn.pos.y;
       camera.position.set(w.spawn.pos.x, walkGround + EYE, w.spawn.pos.z);
@@ -1310,7 +1336,8 @@ async function travel(to) {
   music.duck(false);
   traveling = false;
   if (state.mode === 'tour') {
-    if (to === 'beach') showBeachCaption(true);
+    if (sailing) showAboardCaption(true);
+    else if (to === 'beach') showBeachCaption(true);
     else if (to === 'vault') showVaultCaption(true);
     else if (to === 'alabasta') showAlabastaCaption(true);
     else showCaption(from === 'vault' ? 0 : 5, true);
@@ -1343,7 +1370,7 @@ function ensureWorldStops(w) {
 }
 function syncWorldStops() {
   const w = ext();
-  const on = !!(w && w.stops && state.mode === 'tour');
+  const on = !!(w && w.stops && state.mode === 'tour' && !onShip());
   if (on) ensureWorldStops(w);
   if (!worldStopsEl) return;
   worldStopsEl.hidden = !on;
@@ -1364,8 +1391,9 @@ function showAlabastaCaption(animate = true) {
   $('#cap-title').textContent = st ? st.label : 'Alabasta';
   $('#cap-sub').textContent = st ? st.sub : 'Le royaume des sables · Chapitre II';
   $('#cap-text').textContent = st ? st.text : "Le Sunny a accosté au port d'Alubarna. Derrière le quai, la capitale monte en terrasses de terre crue jusqu'au palais royal, perché sur son plateau de grès ; la tour de l'horloge veille sur la grand-place, et les canards de course filent autour de l'oasis.";
-  $('#cap-hint').textContent = IS_TOUCH ? 'Touchez le palais, la tour ou Karoo.' : 'Touche E pour arpenter la ville · cliquez sur le palais, la tour de l’horloge ou Karoo.';
-  $('#seat-btn').hidden = true;
+  $('#cap-hint').textContent = IS_TOUCH ? 'Touchez le palais, la tour, Karoo ou la passerelle du Sunny.' : 'Touche E pour arpenter la ville · cliquez sur le palais, la tour de l’horloge, Karoo ou la passerelle du Sunny.';
+  $('#seat-label').textContent = 'Monter à bord du Sunny';
+  $('#seat-btn').hidden = false;
   burstBtn.hidden = true;
   captionEl.classList.add('is-outside');
   travelBtn.hidden = false;
@@ -1387,12 +1415,12 @@ function showVaultCaption(animate = true) {
   revealCaption(animate);
 }
 
-$('#sail-btn').addEventListener('click', () => travel('alabasta'));
+$('#sail-btn').addEventListener('click', () => travel(state.world === 'alabasta' ? 'beach' : 'alabasta'));
 const burstBtn = $('#burst-btn');
 burstBtn.addEventListener('click', () => coupDeBurst());
 travelBtn.addEventListener('click', () => {
-  if (state.world === 'alabasta') travel('beach');
-  else if (state.world === 'beach' && beach.aboard) disembark();
+  if (onShip()) disembark();
+  else if (state.world === 'alabasta') travel('beach');
   else travel(state.world === 'museum' ? 'beach' : 'museum');
 });
 
@@ -1438,7 +1466,7 @@ function cineTo({ pos, look, lookFrom = null, duration, ease = 'power2.inOut', f
 }
 
 function startCine() {
-  if (state.cine || traveling || state.world !== 'beach') return false;
+  if (state.cine || traveling || (state.world !== 'beach' && state.world !== 'alabasta')) return false;
   if (state.modalOpen) closeModal(true);
   if (music.isOpen) music.close();
   if (activeFlight) gsap.killTweensOf(activeFlight);
@@ -1466,20 +1494,30 @@ function endCine() {
   cineTweens.clear();
   if (state.mode === 'walk') {
     if (!controls.isLocked) showToast('Cliquez sur la scène pour reprendre l’exploration.');
-  } else if (beach.aboard) {
+  } else if (onShip()) {
     showAboardCaption(true);
+  } else if (state.world === 'alabasta') {
+    showAlabastaCaption(true);
   } else {
     showBeachCaption(true);
   }
 }
 
-const shipPt = (arr, out) => beach.shipToWorld(out.set(arr[0], arr[1], arr[2]), out);
-const deckEye = (lx, lz, out) => beach.shipToWorld(out.set(lx, beach.deck.height + EYE, lz), out);
-const bowLook = (out) => shipPt([60, beach.deck.height + 1.2, 0], out);
+const shipPt = (arr, out) => sh().shipToWorld(out.set(arr[0], arr[1], arr[2]), out);
+const deckEye = (lx, lz, out) => sh().shipToWorld(out.set(lx, sh().deck.height + EYE, lz), out);
+const bowLook = (out) => shipPt([60, sh().deck.height + 1.2, 0], out);
 
 async function board() {
-  if (beach.aboard || !startCine()) return;
-  const deck = beach.deck;
+  const w = sh();
+  if (w.aboard || !startCine()) return;
+  const deck = w.deck;
+  if (w.gangway) {
+    // à quai : on gravit la passerelle jusqu'au plat-bord
+    const g = w.gangway;
+    await cineTo({ pos: () => cv.a.copy(g.foot).setY(g.foot.y + EYE), look: () => cv.b.copy(g.top).setY(g.top.y + 1.2), duration: 1.6 });
+    await cineTo({ pos: () => w.shipToWorld(deck.ladderTop(cv.a), cv.a), look: () => deckEye(deck.spawn.x + 3, deck.spawn.z + 1.5, cv.b), duration: 1.8 });
+    return boardFinish(w);
+  }
   // 1. on s'installe dans la barque
   await cineTo({ pos: () => beach.boatSeat(cv.a), look: () => beach.boatAhead(cv.b), duration: 1.7 });
   // 2. traversée à la rame jusqu'au flanc du Sunny
@@ -1497,7 +1535,13 @@ async function board() {
   // 3. l'échelle de corde, puis le pont
   await cineTo({ pos: () => beach.shipToWorld(deck.ladderFoot(cv.a), cv.a), look: () => beach.shipToWorld(deck.ladderTop(cv.b), cv.b), duration: 1.0 });
   await cineTo({ pos: () => beach.shipToWorld(deck.ladderTop(cv.a), cv.a), look: () => deckEye(deck.spawn.x + 3, deck.spawn.z + 1.5, cv.b), duration: 1.5 });
-  beach.setAboard(true);
+  return boardFinish(beach);
+}
+
+async function boardFinish(w) {
+  const deck = w.deck;
+  w.setAboard(true);
+  shipStop = null;
   aboard.lx = deck.spawn.x;
   aboard.lz = deck.spawn.z;
   aboard.perch = false;
@@ -1509,10 +1553,21 @@ async function board() {
 }
 
 async function disembark() {
-  if (!beach.aboard || !startCine()) return;
-  const deck = beach.deck;
+  const w = sh();
+  if (!w.aboard || !startCine()) return;
+  const deck = w.deck;
   aboard.perch = false;
   await leaveRoomFirst();
+  if (w.gangway) {
+    const g = w.gangway;
+    await cineTo({ pos: () => w.shipToWorld(deck.ladderTop(cv.a), cv.a), look: () => cv.b.copy(g.foot).setY(g.foot.y + 0.6), duration: 1.4 });
+    w.setAboard(false);
+    walkGround = w.groundHeight(g.foot.x, g.foot.z + 1.5);
+    await cineTo({ pos: () => cv.a.set(g.foot.x, walkGround + EYE, g.foot.z + 1.5), look: () => cv.b.copy(g.look), duration: 1.8 });
+    if (state.mode === 'tour') await cineTo({ pos: () => w.view.pos, look: () => w.view.look, duration: 2.0 });
+    endCine();
+    return;
+  }
   await cineTo({ pos: () => beach.shipToWorld(deck.ladderTop(cv.a), cv.a), look: () => beach.boatSeat(cv.b), duration: 1.4 });
   await cineTo({ pos: () => beach.shipToWorld(deck.ladderFoot(cv.a), cv.a), look: () => beach.boatSeat(cv.b), duration: 1.0 });
   await cineTo({ pos: () => beach.boatSeat(cv.a), look: () => cv.b.copy(beach.landing).setY(2.2), duration: 1.0 });
@@ -1542,8 +1597,8 @@ async function disembark() {
 }
 
 async function perchOn() {
-  if (!beach.aboard || aboard.perch || !startCine()) return;
-  const deck = beach.deck;
+  if (!sh().aboard || aboard.perch || !startCine()) return;
+  const deck = sh().deck;
   await leaveRoomFirst();
   await cineTo({ pos: () => shipPt(deck.perch.pos, cv.a), look: () => shipPt(deck.perch.look, cv.b), duration: 2.0 });
   aboard.perch = true;
@@ -1553,7 +1608,7 @@ async function perchOn() {
 
 async function perchOff() {
   if (!aboard.perch || !startCine()) return;
-  const deck = beach.deck;
+  const deck = sh().deck;
   aboard.perch = false;
   aboard.lx = deck.perchExit.x;
   aboard.lz = deck.perchExit.z;
@@ -1565,7 +1620,7 @@ async function perchOff() {
 /*  Chasse aux primes et salle secrète                                 */
 /* ------------------------------------------------------------------ */
 /** porte secrète : mur du fond de la salle I, derrière le visiteur qui entre */
-const SECRET = { x: 0, z: LAYOUT.D / 2 - 0.02 };
+const SECRET = { x: 4.3, z: LAYOUT.D / 2 - 0.02 };   // à droite du logo et du texte d'accueil
 const huntChip = $('#hunt-chip');
 const huntLabel = $('#hunt-label');
 const hunt = createHunt(CREW, {
@@ -1723,7 +1778,7 @@ async function coupDeBurst() {
 async function tourAboard() {
   if (aboard.perch) { showAboardCaption(true); return; }
   if (!startCine()) return;
-  const deck = beach.deck;
+  const deck = sh().deck;
   shipStop = deck.roomAt ? deck.roomAt(aboard.lx, aboard.lz) : null;
   const spot = shipStop ? deck.rooms[shipStop].view : deck.view;
   await cineTo({ pos: () => shipPt(spot.pos, cv.a), look: () => shipPt(spot.look, cv.b), duration: 1.5 });
@@ -1743,20 +1798,20 @@ function showAboardCaption(animate = true) {
   } else {
     $('#cap-sub').textContent = 'Le pont-pelouse';
     $('#cap-text').textContent = "Bâti par Franky avec le bois de l'Arbre Adam : une pelouse sur le pont, une balançoire, un nid-de-pie rond et, à la proue, le lion-soleil. Ici l'équipage pêche, se dispute, fait la fête — et repart toujours.";
-    $('#cap-hint').textContent = IS_TOUCH ? 'Touchez la tête du lion.' : 'Touche E pour marcher sur le pont · B pour le Coup de Burst · cliquez sur la tête du lion.';
+    $('#cap-hint').textContent = IS_TOUCH ? 'Touchez la tête du lion.' : state.world === 'beach' ? 'Touche E pour marcher sur le pont · B pour le Coup de Burst · cliquez sur la tête du lion.' : 'Touche E pour marcher sur le pont · cliquez sur la tête du lion ou sur la passerelle.';
     $('#seat-label').textContent = 'S’asseoir sur le lion';
   }
   $('#seat-btn').hidden = false;
   captionEl.classList.add('is-outside');
   travelBtn.hidden = false;
-  burstBtn.hidden = aboard.perch;
-  travelLabel.textContent = 'Retour à la plage';
+  burstBtn.hidden = aboard.perch || state.world !== 'beach';   // à quai, le Sunny ne bondit pas au milieu de la ville
+  travelLabel.textContent = state.world === 'alabasta' ? 'Redescendre sur le quai' : 'Retour à la plage';
   revealCaption(animate);
 }
 
 function updateDeckWalk(dt) {
   if (traveling) return;
-  const deck = beach.deck;
+  const deck = sh().deck;
   if (aboard.perch) {
     shipPt(deck.perch.pos, camera.position);
     const k = keys;
@@ -1775,7 +1830,7 @@ function updateDeckWalk(dt) {
     walkTmp.right.crossVectors(walkTmp.fwd, camera.up).normalize();
     walkTmp.wish.set(0, 0, 0).addScaledVector(walkTmp.fwd, f).addScaledVector(walkTmp.right, sd);
     // direction voulue (monde) → repère du navire
-    shipInv.copy(beach.shipQuaternion()).invert();
+    shipInv.copy(sh().shipQuaternion()).invert();
     walkTmp.wish.applyQuaternion(shipInv);
     walkTmp.wish.y = 0;
     if (walkTmp.wish.lengthSq() > 0) walkTmp.wish.normalize();
@@ -1791,12 +1846,12 @@ function updateDeckWalk(dt) {
     bobT += dt * (running ? 11 : 8) * Math.min(1, moving / 3.4);
     aboard.bob = Math.sin(bobT) * 0.018 * Math.min(1, moving / 3.4);
   }
-  beach.shipToWorld(cv.c.set(aboard.lx, deck.height + EYE + aboard.bob, aboard.lz), camera.position);
+  sh().shipToWorld(cv.c.set(aboard.lx, deck.height + EYE + aboard.bob, aboard.lz), camera.position);
 }
 
 /** En visite guidée à bord, la caméra suit le navire (houle comprise). */
 function followShipTour() {
-  const deck = beach.deck;
+  const deck = sh().deck;
   const spot = aboard.perch ? deck.perch : (shipStop ? deck.rooms[shipStop].view : deck.view);
   shipPt(spot.pos, camera.position);
   shipPt(spot.look, tour.look);
@@ -1829,14 +1884,14 @@ function ensureShipStops() {
     b.addEventListener('click', () => (key === 'deck' ? leaveShipStop() : goToShipStop(key)));
     stopsEl.appendChild(b);
   };
-  for (const [key, room] of Object.entries(beach.deck.rooms || {})) add(key, room.label);
+  for (const [key, room] of Object.entries(sh().deck.rooms || {})) add(key, room.label);
   add('deck', 'Retour sur le pont');
   travelBtn.before(stopsEl);
 }
 
 function syncShipStops() {
   if (!stopsEl) return;
-  const on = state.world === 'beach' && !!beach && beach.aboard && !aboard.perch;
+  const on = onShip() && !aboard.perch;
   stopsEl.hidden = !on;
   if (!on) return;
   for (const b of stopsEl.children) b.hidden = b.dataset.stop === (shipStop || 'deck');
@@ -1885,14 +1940,14 @@ async function shipPathOut(room) {
 
 async function leaveRoomFirst() {
   if (!shipStop) return;
-  const room = beach.deck.rooms[shipStop];
+  const room = sh().deck.rooms[shipStop];
   shipStop = null;
   await shipPathOut(room);
 }
 
 async function goToShipStop(key) {
-  if (!beach || !beach.aboard || shipStop === key || !beach.deck.rooms?.[key] || !startCine()) return;
-  const deck = beach.deck;
+  if (!sh() || !sh().aboard || shipStop === key || !sh().deck.rooms?.[key] || !startCine()) return;
+  const deck = sh().deck;
   aboard.perch = false;
   await leaveRoomFirst();
   const room = deck.rooms[key];
@@ -1907,8 +1962,8 @@ async function goToShipStop(key) {
 }
 
 async function leaveShipStop() {
-  if (!beach || !beach.aboard || !shipStop || !startCine()) return;
-  const deck = beach.deck;
+  if (!sh() || !sh().aboard || !shipStop || !startCine()) return;
+  const deck = sh().deck;
   const out = deck.rooms[shipStop].path[0].pos;
   await leaveRoomFirst();
   aboard.lx = out[0];
@@ -1918,16 +1973,17 @@ async function leaveShipStop() {
 }
 
 function showShipRoomCaption(animate = true) {
-  const room = beach.deck.rooms[shipStop];
+  const room = sh().deck.rooms[shipStop];
   $('#cap-num').textContent = 'À bord';
   $('#cap-title').textContent = 'Le Thousand Sunny';
   $('#cap-sub').textContent = room.caption.sub;
   $('#cap-text').textContent = room.caption.text;
   $('#cap-hint').textContent = IS_TOUCH ? '' : 'Touche E pour explorer la pièce.';
   $('#seat-btn').hidden = true;
+  burstBtn.hidden = true;
   captionEl.classList.add('is-outside');
   travelBtn.hidden = false;
-  travelLabel.textContent = 'Retour à la plage';
+  travelLabel.textContent = state.world === 'alabasta' ? 'Redescendre sur le quai' : 'Retour à la plage';
   revealCaption(animate);
 }
 
@@ -2092,8 +2148,8 @@ $('#modal-close').addEventListener('click', () => closeModal());
 modalEl.addEventListener('pointerdown', (e) => { if (e.target === modalEl) closeModal(); });
 
 $('#seat-btn').addEventListener('click', () => {
-  if (state.world !== 'beach') { sitDown(0); return; }
-  if (!beach.aboard) board();
+  if (state.world !== 'beach' && state.world !== 'alabasta') { sitDown(0); return; }
+  if (!sh().aboard) board();
   else if (aboard.perch) perchOff();
   else perchOn();
 });
@@ -2133,7 +2189,7 @@ canvas.addEventListener('click', (e) => {
   else if (ex.kind === 'book') openBook(ex.bookIndex ?? 0);
   else if (ex.kind === 'exit') travel('beach');
   else if (ex.kind === 'portal') travel('museum');
-  else if (ex.kind === 'boat') (beach.aboard ? disembark() : board());
+  else if (ex.kind === 'boat') (onShip() ? disembark() : board());
   else if (ex.kind === 'lion') perchOn();
   else if (ex.kind === 'sail') travel('beach');
   else if (ex.kind === 'bounty') hunt.collect(obj, camera, gsap);
@@ -2163,7 +2219,7 @@ canvas.addEventListener('mousedown', (e) => {
     travel(ex.kind === 'exit' ? 'beach' : 'museum');
     return;
   }
-  if (ex.kind === 'boat') { if (beach.aboard) disembark(); else board(); return; }
+  if (ex.kind === 'boat') { if (onShip()) disembark(); else board(); return; }
   if (ex.kind === 'lion') { perchOn(); return; }
   if (ex.kind === 'sail') { travel('beach'); return; }
   if (ex.kind === 'bounty') { hunt.collect(obj, camera, gsap); return; }
@@ -2340,7 +2396,7 @@ function frame() {
   if (state.cine) {
     camera.lookAt(tour.look);
   } else if (state.mode === 'tour') {
-    if (state.world === 'beach' && beach.aboard && !state.flying) followShipTour();
+    if (onShip() && !state.flying) followShipTour();
     updateTourCamera();
   } else if (state.mode === 'walk') {
     updateWalk(dt);
