@@ -27,6 +27,45 @@ function halfBeam(t) {
 const sheer = (t) => DECK + 1.1 * smooth(0.72, 1, t) + 0.9 * smooth(0.22, 0, t);
 const keelAt = (t) => KEEL + 1.2 * smooth(0.7, 1, t) + 0.5 * smooth(0.15, 0, t);
 
+/* ---------------- pont : marche, collisions, points remarquables ---------------- */
+const LADDER_X = 1.0;
+const MAST_X = -0.6;
+const LION_TOP = DECK + 1.1 + 1.3 + 1.2 * 1.7;   // sheer(1) + décalage + rayon du lion mis à l'échelle
+
+/** Repère local du navire. Vrai si le point (lx, lz) du pont n'est pas praticable. */
+function deckBlocked(lx, lz) {
+  const R = 0.38;
+  if (lx < -L / 2 + 1.0 || lx > L / 2 - 1.2) return true;
+  const t = (lx + L / 2) / L;
+  if (Math.abs(lz) > halfBeam(t) * 0.93 - 0.5) return true;
+  // cabines arrière et avant
+  if (lx > -L / 2 + 1.3 - R && lx < -L / 2 + 7.5 + R && Math.abs(lz) < 3.1 + R) return true;
+  if (lx > L / 2 - 7.5 - R && lx < L / 2 - 4.9 + R && Math.abs(lz) < 2.1 + R) return true;
+  // grand mât
+  const dx = lx - MAST_X;
+  if (dx * dx + lz * lz < (0.3 + R) ** 2) return true;
+  return false;
+}
+
+const DECK_API = {
+  height: DECK,
+  blocked: deckBlocked,
+  /** arrivée en haut de l'échelle */
+  spawn: { x: LADDER_X + 0.6, z: -2.4 },
+  /** haut de l'échelle, côté extérieur puis plat-bord */
+  ladderFoot: (out) => out.set(LADDER_X, 0.9, -halfBeam((LADDER_X + L / 2) / L) - 0.9),
+  ladderTop: (out) => out.set(LADDER_X, DECK + 1.6, -halfBeam((LADDER_X + L / 2) / L) + 0.25),
+  /** point d'amarrage de la barque, le long du flanc bâbord */
+  dock: (out) => out.set(LADDER_X - 0.6, 0, -halfBeam((LADDER_X + L / 2) / L) - 1.55),
+  /** vue « visite guidée » à bord : près de la proue, tournée vers la pelouse, le mât et la voile */
+  view: { pos: [L / 2 - 2.2, DECK + 2.9, 2.9], look: [-4, DECK + 5.0, -0.5] },
+  /** assis sur la tête du lion, comme Luffy */
+  // regard vers l'avant, un peu sur tribord (+Z) : le large plutôt que la côte
+  perch: { pos: [L / 2 + 0.7, LION_TOP + 0.95, 0], look: [L / 2 + 40, LION_TOP - 3, 28] },
+  /** au pied du lion quand on en redescend */
+  perchExit: { x: L / 2 - 2.4, z: 0 },
+};
+
 /* ---------------- textures ---------------- */
 function hullTexture() {
   const c = makeCanvas(1024, 256);
@@ -372,6 +411,22 @@ export function buildSunny() {
   flag.position.set(mastX, DECK + 19.0, 0);
   ship.add(flag);
 
+  // échelle de corde sur le flanc bâbord (-Z, tourné vers la plage) : on y monte depuis la barque
+  const hbL = halfBeam((LADDER_X + L / 2) / L);
+  const ladder = [];
+  for (let y = 0.25; y < DECK + 0.2; y += 0.36) {
+    const rung = new THREE.CylinderGeometry(0.035, 0.035, 0.8, 6);
+    rung.rotateZ(Math.PI / 2);
+    rung.translate(LADDER_X, y, -hbL - 0.14);
+    ladder.push(rung);
+  }
+  for (const dx of [-0.4, 0.4]) {
+    const rope = new THREE.CylinderGeometry(0.03, 0.03, DECK + 0.6, 5);
+    rope.translate(LADDER_X + dx, (DECK + 0.6) / 2, -hbL - 0.14);
+    ladder.push(rope);
+  }
+  ship.add(new THREE.Mesh(mergeGeometries(ladder), mats.darkWood));
+
   ship.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
 
   const tick = (t) => {
@@ -384,5 +439,8 @@ export function buildSunny() {
     p.needsUpdate = true;
   };
 
-  return { group: ship, hit: hull, tick, length: L };
+  // cible de clic pour s'asseoir sur le lion (la face, pas la crinière)
+  const lionHit = lion.children[0];
+
+  return { group: ship, hit: hull, lionHit, tick, length: L, deck: DECK_API };
 }

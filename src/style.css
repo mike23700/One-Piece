@@ -630,15 +630,71 @@ body.is-cinema #tooltip { opacity: 0 !important; visibility: hidden !important; 
 }
 
 /* ============================= MONDES ============================= */
-#world-fade {
-  position: fixed; inset: 0; z-index: 80; pointer-events: none;
-  opacity: 0; visibility: hidden;
-  background: radial-gradient(ellipse at 50% 55%, #fffaf0 0%, #fbe9c7 45%, #e9c98f 100%);
-}
-#world-fade.is-museum { background: radial-gradient(ellipse at 50% 55%, #fff1cf 0%, #c99a52 55%, #2a1a0e 100%); }
 #caption.is-outside .cap-of { display: none; }
 body.is-beach #rooms-nav,
 body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
+
+/* ============================= EYECATCH ============================= */
+#eyecatch {
+  --ec-bg: #c8242b; --ec-bg2: #7a0f14;
+  position: fixed; inset: 0; z-index: 85; overflow: hidden;
+  visibility: hidden; pointer-events: none;
+}
+.ec-bg {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 62% 50%, var(--ec-bg) 0%, var(--ec-bg2) 85%);
+  will-change: clip-path;
+}
+.ec-lines {
+  position: absolute; left: 50%; top: 50%; width: 260vmax; height: 260vmax; margin: -130vmax 0 0 -130vmax;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0.16) 0deg 3deg, transparent 3deg 9deg);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 9%, #000 22%);
+          mask-image: radial-gradient(circle at 50% 50%, transparent 0 9%, #000 22%);
+}
+.ec-dots {
+  position: absolute; inset: 0; opacity: 0.22; mix-blend-mode: multiply;
+  background-image: radial-gradient(circle, #000 1.2px, transparent 1.5px);
+  background-size: 9px 9px;
+}
+.ec-band {
+  position: absolute; left: -6vw; top: 50%; width: 64vw; padding: 3.2vh 6vw 3.2vh 10vw;
+  transform: translateY(-50%) skewX(-12deg);
+  background: linear-gradient(90deg, rgba(10, 8, 6, 0.94), rgba(10, 8, 6, 0.78));
+  border-top: 3px solid var(--gold-hi); border-bottom: 3px solid var(--gold-hi);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1.6vh;
+}
+.ec-band > * { transform: skewX(12deg); }
+.ec-logo { width: min(30vw, 420px); filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
+.ec-caption { font-family: var(--serif); font-weight: 700; font-size: clamp(11px, 1.15vw, 16px); letter-spacing: 0.38em; text-transform: uppercase; color: var(--gold-hi); }
+
+.ec-poster {
+  position: absolute; right: 9vw; top: 50%;
+  width: min(30vw, 46vh); margin-top: calc(min(30vw, 46vh) * -0.72);
+  padding: 1.4% 3.4% 3%;
+  background: radial-gradient(ellipse at 50% 40%, #f6e8c8, #e6cf9e 70%, #d6b77d);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), inset 0 0 40px rgba(120, 80, 30, 0.35);
+  color: #3a2614; text-align: center;
+  font-family: var(--serif);
+}
+.ec-wanted { font-weight: 900; font-size: min(4.5vw, 6.9vh); line-height: 1; letter-spacing: 0.02em; }
+.ec-frame { margin: 2% 0 3%; aspect-ratio: 1 / 0.82; border: 3px solid #3a2614; overflow: hidden; background: #2a1b10; }
+.ec-photo { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; filter: sepia(0.12) contrast(1.05); }
+.ec-doa { font-weight: 700; font-size: min(1.5vw, 2.3vh); letter-spacing: 0.22em; }
+.ec-name { margin-top: 2%; font-weight: 900; font-size: min(2.1vw, 3.2vh); letter-spacing: 0.04em; line-height: 1.1; }
+.ec-prime-row { margin-top: 2%; display: flex; align-items: baseline; justify-content: center; gap: 0.4em; font-weight: 900; font-size: min(2.3vw, 3.5vh); }
+.ec-berry { font-size: 1.15em; }
+.ec-marine { margin-top: 3%; font-weight: 700; font-size: min(1vw, 1.5vh); letter-spacing: 0.4em; opacity: 0.75; }
+
+@media (max-width: 760px) {
+  .ec-band { width: 100vw; top: 24%; padding: 2.4vh 8vw 2.4vh 12vw; }
+  .ec-logo { width: 56vw; }
+  .ec-poster { right: 50%; margin-right: -32vw; width: 64vw; top: 62%; margin-top: -45vw; }
+  .ec-wanted { font-size: 12vw; }
+  .ec-doa { font-size: 3.2vw; }
+  .ec-name { font-size: 4.6vw; }
+  .ec-prime-row { font-size: 5vw; }
+  .ec-marine { font-size: 2.2vw; }
+}
 
 /* ============================= PLAYLIST DE BORD ============================= */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

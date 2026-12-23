@@ -513,6 +513,61 @@ function makeGlowTex() {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Barque : du rivage au flanc du Sunny                               */
+/* ------------------------------------------------------------------ */
+function makeRowboat() {
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8c5a2c, roughness: 0.78, side: THREE.DoubleSide });
+  const inner = new THREE.MeshStandardMaterial({ color: 0x5e3b1d, roughness: 0.85 });
+  const g = new THREE.Group();
+
+  // coque : demi-ellipsoïde ouverte (proue vers +X)
+  const hullGeo = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  hullGeo.scale(2.3, 0.62, 0.95);
+  const hull = new THREE.Mesh(hullGeo, wood);
+  hull.position.y = 0.5;
+  g.add(hull);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 40), new THREE.MeshStandardMaterial({ color: 0xe9dcc0, roughness: 0.6 }));
+  rim.rotation.x = Math.PI / 2;
+  rim.scale.set(2.3, 0.95, 1);
+  rim.position.y = 0.5;
+  g.add(rim);
+  const benches = [];
+  for (const x of [-1.1, 0.15, 1.2]) {
+    const b = new THREE.BoxGeometry(0.34, 0.06, 1.6 * Math.sqrt(1 - (x / 2.3) ** 2));
+    b.translate(x, 0.36, 0);
+    benches.push(b);
+  }
+  g.add(new THREE.Mesh(mergeGeometries(benches), inner));
+
+  // rames montées sur des pivots (animées pendant la traversée)
+  const oars = [];
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.15, 0.55, side * 0.92);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.8, 6), wood);
+    shaft.rotation.x = Math.PI / 2;
+    shaft.position.z = side * 0.9;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.7), wood);
+    blade.position.z = side * 2.15;
+    pivot.add(shaft, blade);
+    pivot.userData.side = side;
+    g.add(pivot);
+    oars.push(pivot);
+  }
+  const setOars = (phase, rowing) => {
+    for (const o of oars) {
+      const sd = o.userData.side;
+      if (!rowing) { o.rotation.set(0, sd * 0.5, sd * 0.32); continue; }
+      o.rotation.y = sd * Math.sin(phase) * 0.55;
+      o.rotation.z = sd * (0.22 + Math.max(0, Math.cos(phase)) * 0.22);
+    }
+  };
+  setOars(0, false);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, hit: hull, setOars };
+}
+
+/* ------------------------------------------------------------------ */
 /*  Mouettes                                                           */
 /* ------------------------------------------------------------------ */
 function makeGulls() {
@@ -610,7 +665,51 @@ export function createBeach(renderer) {
   const gulls = makeGulls();
   scene.add(gulls.group);
 
+  // pose « au repos » du navire (sans houle) : sert à tracer la route de la barque
+  const shipRest = new THREE.Object3D();
+  shipRest.position.copy(SUNNY_POS);
+  shipRest.rotation.set(0, baseYaw, 0, 'YXZ');
+  shipRest.updateMatrixWorld(true);
+  const deck = sunny.deck;
+
+  // la barque et sa route : rivage → large → le long du flanc bâbord du Sunny
+  const rowboat = makeRowboat();
+  scene.add(rowboat.group);
+  const shoreX = 6;
+  const shorePos = new THREE.Vector3(shoreX, 0, shoreZ(shoreX) - 3.6);
+  const dockPos = shipRest.localToWorld(deck.dock(new THREE.Vector3()));
+  const shipFwd = new THREE.Vector3(1, 0, 0).applyQuaternion(shipRest.quaternion);
+  const approach = dockPos.clone().addScaledVector(shipFwd, -7).add(new THREE.Vector3(0, 0, 0));
+  const route = new THREE.CatmullRomCurve3([
+    shorePos.clone(),
+    shorePos.clone().add(new THREE.Vector3(1.5, 0, -6)),
+    shorePos.clone().lerp(approach, 0.55).add(new THREE.Vector3(-4, 0, 0)),
+    approach,
+    dockPos.clone().addScaledVector(shipFwd, -1.5),
+    dockPos,
+  ], false, 'centripetal');
+  const boat = { t: 0, rowing: false };
+  const boatTan = new THREE.Vector3();
+  const boatSeatLocal = new THREE.Vector3(-1.1, 1.45, 0);
+  rowboat.hit.userData.exhibit = { title: 'La barque', sub: 'Vers le Thousand Sunny', kind: 'boat' };
+  lionHitSetup();
+  function lionHitSetup() {
+    sunny.lionHit.userData.exhibit = { title: 'La tête du lion', sub: 'La place préférée de Luffy', kind: 'lion' };
+  }
+
   /* ---------------- API ---------------- */
+  const onShore = [sunny.hit, portal.hit, rowboat.hit];
+  const onDeck = [sunny.lionHit, rowboat.hit];
+  interactives.length = 0;
+  interactives.push(...onShore);
+  let aboard = false;
+  function setAboard(v) {
+    aboard = v;
+    interactives.length = 0;
+    interactives.push(...(v ? onDeck : onShore));
+    rowboat.hit.userData.exhibit.sub = v ? 'Retour à la plage' : 'Vers le Thousand Sunny';
+  }
+
   const PORTAL_R = { x: 2.2, z: 0.9 };
   function blocked(x, z) {
     if (Math.abs(x) > BOUNDS.x || z > BOUNDS.zBack) return true;
@@ -619,6 +718,11 @@ export function createBeach(renderer) {
     for (const c of colliders) {
       const dx = x - c.x, dz = z - c.z;
       if (dx * dx + dz * dz < (c.r + 0.3) ** 2) return true;
+    }
+    // la barque amarrée au rivage
+    if (boat.t < 0.01) {
+      const p = rowboat.group.position;
+      if (Math.abs(x - p.x) < 2.6 && Math.abs(z - p.z) < 1.6) return true;
     }
     return false;
   }
@@ -644,8 +748,17 @@ export function createBeach(renderer) {
     // le navire épouse la houle
     sunny.group.position.y = SUNNY_POS.y + Math.sin(t * 0.9) * 0.18 + Math.sin(t * 0.53 + 1) * 0.1;
     sunny.group.rotation.set(Math.sin(t * 0.7) * 0.025, baseYaw + Math.sin(t * 0.21) * 0.02, Math.sin(t * 0.9 + 0.6) * 0.035);
+    sunny.group.updateMatrixWorld();
     sunny.tick(t);
     gulls.tick(t);
+
+    // barque : suit sa route, se balance, rame quand elle avance
+    route.getPointAt(boat.t, rowboat.group.position);
+    route.getTangentAt(Math.min(0.999, Math.max(0.001, boat.t)), boatTan);
+    rowboat.group.position.y = 0.02 + Math.sin(t * 1.3 + 0.5) * 0.06;
+    rowboat.group.rotation.set(Math.sin(t * 1.1) * 0.03, Math.atan2(-boatTan.z, boatTan.x), Math.sin(t * 0.9 + 1) * 0.045, 'YXZ');
+    rowboat.setOars(t * 3.2, boat.rowing);
+    rowboat.group.updateMatrixWorld();
     if (!shadowsDone) { shadowsDone = true; renderer.shadowMap.needsUpdate = true; }
   };
 
@@ -662,5 +775,20 @@ export function createBeach(renderer) {
     bloom: { strength: 0.16, threshold: 0.95 },
     far: 2000,
     invalidateShadows: () => { shadowsDone = false; },
+
+    /* ---------- à bord du Sunny ---------- */
+    boat,
+    get aboard() { return aboard; },
+    setAboard,
+    deck,
+    /** convertit un point du repère du navire (houle comprise) en coordonnées monde */
+    shipToWorld: (v, out = new THREE.Vector3()) => out.copy(v).applyMatrix4(sunny.group.matrixWorld),
+    worldToShip: (v, out = new THREE.Vector3()) => sunny.group.worldToLocal(out.copy(v)),
+    shipQuaternion: () => sunny.group.quaternion,
+    boatSeat: (out = new THREE.Vector3()) => out.copy(boatSeatLocal).applyMatrix4(rowboat.group.matrixWorld),
+    boatAhead: (out = new THREE.Vector3()) => out.set(6, 1.2, 0).applyMatrix4(rowboat.group.matrixWorld),
+    /** point de débarquement sur le sable, juste derrière la barque */
+    landing: new THREE.Vector3(shoreX, 0, shoreZ(shoreX) + 2.2),
+    sunnyCenter: SUNNY_POS,
   };
 }
