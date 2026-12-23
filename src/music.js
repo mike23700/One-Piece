@@ -133,7 +133,15 @@ export function createMusic({ panel, chip, onOpenChange }) {
     renderProgress();
   }
 
-  function play(i = st.index) {
+  /* ambiance du monde (jour / coucher de soleil) : la playlist la suit, sauf si
+     l'on vient de choisir un morceau soi-même */
+  const MANUAL_HOLD = 120000;
+  let manualAt = -Infinity;
+  let ambience = null;
+  const tracksFor = (a) => OST.map((t, i) => (t.ambience === a ? i : -1)).filter((i) => i >= 0);
+
+  function play(i = st.index, auto = false) {
+    if (!auto) manualAt = performance.now();
     st.playing = true;
     const switching = i !== st.index || !audio.src;
     if (switching && !audio.paused && st.gain.v > 0.01) {
@@ -164,7 +172,17 @@ export function createMusic({ panel, chip, onOpenChange }) {
     play(st.cursor);
   };
 
-  audio.addEventListener('ended', () => { if (st.playing) next(); });
+  audio.addEventListener('ended', () => {
+    if (!st.playing) return;
+    const set = ambience ? tracksFor(ambience) : [];
+    if (set.length) {
+      const k = set.indexOf(st.index);
+      play(set[(k + 1) % set.length], true);
+    } else {
+      st.cursor = (st.index + 1) % OST.length;
+      play(st.cursor, true);
+    }
+  });
   audio.addEventListener('playing', () => { st.errors = 0; });
   audio.addEventListener('error', () => {
     if (!st.playing) return;
@@ -326,5 +344,14 @@ export function createMusic({ panel, chip, onOpenChange }) {
     toggleOpen: () => setOpen(!st.open),
     handleKey,
     duck,
+    /** 'day', 'sunset' ou null (musée) */
+    setAmbience(a) {
+      if (ambience === a) return;
+      ambience = a;
+      if (!a || !st.playing || performance.now() - manualAt < MANUAL_HOLD) return;
+      const set = tracksFor(a);
+      if (!set.length || set.includes(st.index)) return;
+      play(set[Math.floor(Math.random() * set.length)], true);
+    },
   };
 }
