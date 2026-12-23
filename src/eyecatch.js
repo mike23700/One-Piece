@@ -134,6 +134,32 @@ export function createEyecatch(root, crew) {
     logo: root.querySelector('.ec-logo'),
     caption: root.querySelector('.ec-caption'),
   };
+
+  // grain du papier : peint une seule fois sur un petit canvas (un filtre SVG serait recalculé à chaque repeinte)
+  {
+    const c = document.createElement('canvas');
+    c.width = c.height = 160;
+    const g = c.getContext('2d');
+    const img = g.createImageData(160, 160);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.random();
+      img.data[i] = 90; img.data[i + 1] = 61; img.data[i + 2] = 26;
+      img.data[i + 3] = v * v * 70;
+    }
+    g.putImageData(img, 0, 0);
+    root.style.setProperty('--ec-grain', `url(${c.toDataURL()})`);
+  }
+
+  // portraits préchargés et décodés pendant un temps mort : pas de décodage d'image en pleine animation
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+  idle(() => {
+    for (const m of crew) {
+      if (!m.img) continue;
+      const im = new Image();
+      im.src = m.img;
+      im.decode?.().catch(() => {});
+    }
+  });
   let last = -1;
 
   function pick() {

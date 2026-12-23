@@ -646,7 +646,8 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
   will-change: clip-path;
 }
 .ec-lines {
-  position: absolute; left: 50%; top: 50%; width: 260vmax; height: 260vmax; margin: -130vmax 0 0 -130vmax;
+  /* 120vmax suffit à couvrir la diagonale de l'écran en tournant (la couche fait ~4,7 fois moins de pixels qu'en 260vmax) */
+  position: absolute; left: 50%; top: 50%; width: 120vmax; height: 120vmax; margin: -60vmax 0 0 -60vmax;
   background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0.16) 0deg 3deg, transparent 3deg 9deg);
   -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 0 9%, #000 22%);
           mask-image: radial-gradient(circle at 50% 50%, transparent 0 9%, #000 22%);
@@ -654,7 +655,7 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
 .ec-lines { animation: ec-spin 26s linear infinite; will-change: transform; }
 @keyframes ec-spin { to { transform: rotate(360deg); } }
 .ec-dots {
-  position: absolute; inset: 0; opacity: 0.22; mix-blend-mode: multiply;
+  position: absolute; inset: 0; opacity: 0.22;
   background-image: radial-gradient(circle, #000 1.2px, transparent 1.5px);
   background-size: 9px 9px;
 }
@@ -664,6 +665,7 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
   background: linear-gradient(90deg, rgba(10, 8, 6, 0.94), rgba(10, 8, 6, 0.78));
   border-top: 3px solid var(--gold-hi); border-bottom: 3px solid var(--gold-hi);
   display: flex; flex-direction: column; align-items: flex-start; gap: 1.6vh;
+  will-change: transform;
 }
 .ec-band > * { transform: skewX(12deg); }
 .ec-logo { width: min(30vw, 420px); filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6)); }
@@ -675,7 +677,7 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
   padding: 2% 4.2% 3.4%;
   /* papier : grain (bruit SVG), taches d'humidité, bords brunis */
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .1 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    var(--ec-grain, none),
     radial-gradient(ellipse 28% 18% at 18% 82%, rgba(140, 92, 40, 0.18), transparent 70%),
     radial-gradient(ellipse 22% 14% at 84% 14%, rgba(140, 92, 40, 0.14), transparent 70%),
     linear-gradient(90deg, transparent 49.6%, rgba(90, 60, 25, 0.10) 50%, transparent 50.4%),
@@ -684,6 +686,8 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(90, 60, 25, 0.35), inset 0 0 46px rgba(110, 66, 22, 0.42);
   color: #3b2512; text-align: center;
   font-family: var(--serif);
+  /* couche à part : l'affiche tombe et pivote sans être repeinte à chaque image */
+  will-change: transform;
 }
 .ec-wanted {
   font-weight: 900; font-size: min(5.3vw, 8.1vh); line-height: 0.95; letter-spacing: -0.01em;
