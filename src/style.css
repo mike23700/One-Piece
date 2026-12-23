@@ -910,3 +910,18 @@ body.is-beach #pager { opacity: 0 !important; pointer-events: none !important; }
   .cine-stand { padding: 0 12px; }
   .cine-stand kbd { display: none; }
 }
+
+/* Arrêts de la visite à bord du Sunny (cuisine, aquarium, retour au pont) */
+.cap-stops { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cap-stops[hidden], .cap-stop[hidden] { display: none; }
+.cap-stop {
+  pointer-events: auto;
+  padding: 8px 14px;
+  border: 1px solid rgba(236, 210, 154, 0.38);
+  background: rgba(201, 164, 92, 0.07);
+  color: #f6ead2;
+  font-family: var(--serif); font-weight: 600; font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.35s var(--ease);
+}
+.cap-stop:hover { background: linear-gradient(180deg, #ecd29a, #c39a4f); color: #1b1309; border-color: #f6e3b8; }

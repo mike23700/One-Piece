@@ -400,6 +400,7 @@ function showCaption(idx, animate = true) {
   revealCaption(animate);
 }
 function revealCaption(animate) {
+  syncShipStops();
   const reveals = captionEl.querySelectorAll('.cap-reveal');
   gsap.killTweensOf([captionEl, reveals]);
   if (animate) {
@@ -1413,6 +1414,7 @@ async function disembark() {
   if (!beach.aboard || !startCine()) return;
   const deck = beach.deck;
   aboard.perch = false;
+  await leaveRoomFirst();
   await cineTo({ pos: () => beach.shipToWorld(deck.ladderTop(cv.a), cv.a), look: () => beach.boatSeat(cv.b), duration: 1.4 });
   await cineTo({ pos: () => beach.shipToWorld(deck.ladderFoot(cv.a), cv.a), look: () => beach.boatSeat(cv.b), duration: 1.0 });
   await cineTo({ pos: () => beach.boatSeat(cv.a), look: () => cv.b.copy(beach.landing).setY(2.2), duration: 1.0 });
@@ -1444,6 +1446,7 @@ async function disembark() {
 async function perchOn() {
   if (!beach.aboard || aboard.perch || !startCine()) return;
   const deck = beach.deck;
+  await leaveRoomFirst();
   await cineTo({ pos: () => shipPt(deck.perch.pos, cv.a), look: () => shipPt(deck.perch.look, cv.b), duration: 2.0 });
   aboard.perch = true;
   endCine();
@@ -1622,11 +1625,15 @@ async function tourAboard() {
   if (aboard.perch) { showAboardCaption(true); return; }
   if (!startCine()) return;
   const deck = beach.deck;
-  await cineTo({ pos: () => shipPt(deck.view.pos, cv.a), look: () => shipPt(deck.view.look, cv.b), duration: 1.5 });
+  shipStop = deck.roomAt ? deck.roomAt(aboard.lx, aboard.lz) : null;
+  const spot = shipStop ? deck.rooms[shipStop].view : deck.view;
+  await cineTo({ pos: () => shipPt(spot.pos, cv.a), look: () => shipPt(spot.look, cv.b), duration: 1.5 });
   endCine();
 }
 
 function showAboardCaption(animate = true) {
+  ensureShipStops();
+  if (shipStop && !aboard.perch) { showShipRoomCaption(animate); return; }
   $('#cap-num').textContent = 'À bord';
   $('#cap-title').textContent = 'Le Thousand Sunny';
   if (aboard.perch) {
@@ -1691,9 +1698,138 @@ function updateDeckWalk(dt) {
 /** En visite guidée à bord, la caméra suit le navire (houle comprise). */
 function followShipTour() {
   const deck = beach.deck;
-  const spot = aboard.perch ? deck.perch : deck.view;
+  const spot = aboard.perch ? deck.perch : (shipStop ? deck.rooms[shipStop].view : deck.view);
   shipPt(spot.pos, camera.position);
   shipPt(spot.look, tour.look);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Pièces du Sunny : cuisine de Sanji, aquarium-salon                 */
+/* ------------------------------------------------------------------ */
+/*
+ * Arrêts de la visite guidée à l'intérieur du château arrière. Le trajet
+ * (deck.rooms[clé].path) passe par les portes ; à l'aller comme au retour,
+ * la caméra pivote en douceur (interpolation de cap, pas de point de visée
+ * qui traverserait la caméra).
+ */
+let shipStop = null;   // 'kitchen' | 'aquarium' | null (sur le pont)
+let stopsEl = null;
+
+function ensureShipStops() {
+  if (stopsEl || !beach) return;
+  stopsEl = document.createElement('div');
+  stopsEl.id = 'ship-stops';
+  stopsEl.className = 'cap-stops cap-reveal';
+  stopsEl.hidden = true;
+  const add = (key, label) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cap-stop';
+    b.dataset.stop = key;
+    b.textContent = label;
+    b.addEventListener('click', () => (key === 'deck' ? leaveShipStop() : goToShipStop(key)));
+    stopsEl.appendChild(b);
+  };
+  for (const [key, room] of Object.entries(beach.deck.rooms || {})) add(key, room.label);
+  add('deck', 'Retour sur le pont');
+  travelBtn.before(stopsEl);
+}
+
+function syncShipStops() {
+  if (!stopsEl) return;
+  const on = state.world === 'beach' && !!beach && beach.aboard && !aboard.perch;
+  stopsEl.hidden = !on;
+  if (!on) return;
+  for (const b of stopsEl.children) b.hidden = b.dataset.stop === (shipStop || 'deck');
+}
+
+/** Comme cineTo, mais le regard tourne par son cap (yaw/pitch) au lieu de glisser en ligne droite. */
+function cineAim({ pos, look, duration, ease = 'power2.inOut' }) {
+  return new Promise((resolve) => {
+    const fromPos = camera.position.clone();
+    const d0 = new THREE.Vector3().subVectors(tour.look, fromPos).normalize();
+    const yaw0 = Math.atan2(d0.x, d0.z);
+    const pit0 = Math.asin(THREE.MathUtils.clamp(d0.y, -1, 1));
+    const to = new THREE.Vector3(), at = new THREE.Vector3(), dir = new THREE.Vector3();
+    const p = { e: 0 };
+    const tw = gsap.to(p, {
+      e: 1, duration, ease,
+      onUpdate: () => {
+        to.copy(pos());
+        at.copy(look());
+        camera.position.lerpVectors(fromPos, to, p.e);
+        dir.subVectors(at, to).normalize();
+        let dy = Math.atan2(dir.x, dir.z) - yaw0;
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        const yaw = yaw0 + dy * p.e;
+        const pit = pit0 + (Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) - pit0) * p.e;
+        tour.look.set(
+          camera.position.x + Math.sin(yaw) * Math.cos(pit) * 10,
+          camera.position.y + Math.sin(pit) * 10,
+          camera.position.z + Math.cos(yaw) * Math.cos(pit) * 10,
+        );
+      },
+      onComplete: () => { cineTweens.delete(tw); resolve(); },
+    });
+    trackTween(tw);
+  });
+}
+
+/** Ressort de la pièce courante par ses portes, regard vers la proue (caméra déjà en cinématique). */
+async function shipPathOut(room) {
+  const path = room.path;
+  for (let i = path.length - 2; i >= 0; i--) {
+    const pt = path[i];
+    await cineAim({ pos: () => shipPt(pt.pos, cv.a), look: () => shipPt([20, pt.pos[1] - 0.2, pt.pos[2]], cv.b), duration: i === path.length - 2 ? 1.3 : 0.9 });
+  }
+}
+
+async function leaveRoomFirst() {
+  if (!shipStop) return;
+  const room = beach.deck.rooms[shipStop];
+  shipStop = null;
+  await shipPathOut(room);
+}
+
+async function goToShipStop(key) {
+  if (!beach || !beach.aboard || shipStop === key || !beach.deck.rooms?.[key] || !startCine()) return;
+  const deck = beach.deck;
+  aboard.perch = false;
+  await leaveRoomFirst();
+  const room = deck.rooms[key];
+  for (let i = 0; i < room.path.length; i++) {
+    const pt = room.path[i];
+    await cineAim({ pos: () => shipPt(pt.pos, cv.a), look: () => shipPt(pt.look, cv.b), duration: i === 0 ? 1.7 : 1.1 });
+  }
+  shipStop = key;
+  aboard.lx = room.spawn.x;
+  aboard.lz = room.spawn.z;
+  endCine();
+}
+
+async function leaveShipStop() {
+  if (!beach || !beach.aboard || !shipStop || !startCine()) return;
+  const deck = beach.deck;
+  const out = deck.rooms[shipStop].path[0].pos;
+  await leaveRoomFirst();
+  aboard.lx = out[0];
+  aboard.lz = out[2];
+  await cineAim({ pos: () => shipPt(deck.view.pos, cv.a), look: () => shipPt(deck.view.look, cv.b), duration: 1.8 });
+  endCine();
+}
+
+function showShipRoomCaption(animate = true) {
+  const room = beach.deck.rooms[shipStop];
+  $('#cap-num').textContent = 'À bord';
+  $('#cap-title').textContent = 'Le Thousand Sunny';
+  $('#cap-sub').textContent = room.caption.sub;
+  $('#cap-text').textContent = room.caption.text;
+  $('#cap-hint').textContent = IS_TOUCH ? '' : 'Touche E pour explorer la pièce.';
+  $('#seat-btn').hidden = true;
+  captionEl.classList.add('is-outside');
+  travelBtn.hidden = false;
+  travelLabel.textContent = 'Retour à la plage';
+  revealCaption(animate);
 }
 
 /* ------------------------------------------------------------------ */

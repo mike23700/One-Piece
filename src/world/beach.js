@@ -1014,8 +1014,12 @@ export function createBeach(renderer) {
   interactives.length = 0;
   interactives.push(...onShore);
   let aboard = false;
+  // les intérieurs du Sunny restent affichés les premières images (compilation
+  // des shaders pendant le chargement), puis seulement à bord
+  let interiorWarmup = 3;
   function setAboard(v) {
     aboard = v;
+    if (interiorWarmup <= 0) sunny.setInterior(v);
     interactives.length = 0;
     interactives.push(...(v ? onDeck : onShore));
     rowboat.hit.userData.exhibit.sub = v ? 'Retour à la plage' : 'Vers le Thousand Sunny';
@@ -1176,6 +1180,7 @@ export function createBeach(renderer) {
     // le navire quitte son mouillage : ses ombres doivent le suivre
     if (burst.active) renderer.shadowMap.needsUpdate = true;
     sunny.group.updateMatrixWorld();
+    if (interiorWarmup > 0 && --interiorWarmup === 0) sunny.setInterior(aboard);
     sunny.tick(t);
     gulls.tick(t);
 
